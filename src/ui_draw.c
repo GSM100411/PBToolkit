@@ -16,6 +16,7 @@ static const HomeDef home_defs[HOME_ITEMS] = {
     { ACT_INFO,    "Informations système", "Appareil, mémoire, stockage et batterie", C_PURPLE },
     { ACT_BATTERY, "Batterie", "Limite de charge, alerte et détails avancés", C_GREEN },
     { ACT_TERM,    "Terminal", "Commandes shell simples avec le clavier tactile", C_NAVY2 },
+    { ACT_FILES,   "Gestionnaire de fichiers", "Parcourir, prévisualiser, copier, renommer et supprimer", C_TEAL },
     { ACT_SHOT,    "Capture d'écran", "Enregistre l'écran dans le dossier screens", C_GREEN },
     { ACT_REFRESH, "Rafraîchir l'écran", "Rafraîchissement complet de l'affichage", C_NAVY2 },
     { ACT_LOG,     "Journal", "Historique horodaté des actions", C_NAVY2 },
@@ -24,7 +25,7 @@ static const HomeDef home_defs[HOME_ITEMS] = {
     { ACT_ABOUT,   "À propos", "Fonctions, sauvegardes et précautions", C_PURPLE }
 };
 
-static const char *screen_titles[11] = {
+static const char *screen_titles[13] = {
     "Boîte à outils",
     "Tâches et processus",
     "Réinitialiser",
@@ -35,7 +36,9 @@ static const char *screen_titles[11] = {
     "Journal",
     "À propos",
     "Batterie",
-    "Terminal"
+    "Terminal",
+    "Gestionnaire de fichiers",
+    "Aperçu du fichier"
 };
 
 static int status_cache_valid = 0;
@@ -96,6 +99,8 @@ static void draw_footer(void)
     else if (screen == SCR_WIFI) hint = "Touchez les boutons pour agir sur la connexion";
     else if (screen == SCR_BATTERY) hint = "Touchez un préréglage ou +/- pour régler la limite";
     else if (screen == SCR_TERM) hint = "Touchez la barre de commande ou OK pour saisir une commande";
+    else if (screen == SCR_FILES) hint = "Touchez un élément pour ouvrir ses actions - utilisez la barre d'outils";
+    else if (screen == SCR_FILE_VIEW) hint = "Glissez pour lire la suite - Retour revient aux fichiers";
     else if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) hint = "Glissez vers le haut pour lire la suite";
     char fitted[160];
     fit_text(fitted, sizeof(fitted), hint, W - 2 * M, f_small);
@@ -475,6 +480,10 @@ void draw_screen(void)
         case SCR_WIFI: draw_wifi(); break;
         case SCR_BATTERY: battery_draw(); break;
         case SCR_TERM: terminal_draw(); break;
+        case SCR_FILES: files_draw(); break;
+        case SCR_FILE_VIEW:
+            draw_content_screen();
+            break;
         case SCR_NETS:
         case SCR_INFO:
         case SCR_LOG:

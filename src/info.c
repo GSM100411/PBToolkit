@@ -125,6 +125,7 @@ void build_about(void)
     content_add(&content, "- Wi-Fi : état, adresse IP, passerelle, DNS, MAC, signal et détail des réseaux connus via le gestionnaire réseau et le fichier de configuration. Les réseaux protégés ne sont plus présentés à tort comme ouverts, et les secrets disponibles dans network.cfg sont fusionnés par SSID.", 0);
     content_add(&content, "- Batterie : niveau, santé, tension, courant, température, charge et énergie, avec limite de charge réglable. Si le contrôleur n'expose pas de seuil modifiable, une alerte logicielle prévient lorsque la limite est atteinte.", 0);
     content_add(&content, "- Terminal intégré : saisie de commandes avec le clavier tactile, sortie stdout/stderr, dossier courant conservé, délai maximal de 10 secondes par commande.", 0);
+    content_add(&content, "- Gestionnaire de fichiers : navigation, fichiers cachés, tri, création, renommage, copie, déplacement, suppression, presse-papiers, informations détaillées et aperçu texte ou hexadécimal.", 0);
     content_add(&content, "- Informations système détaillées (dont la durée exacte de fonctionnement en jours, heures, minutes et secondes), capture d'écran, rafraîchissement complet de l'écran et journal des actions.", 0);
     content_add(&content, "\n", 0);
     content_add(&content, "SAUVEGARDES ET SÉCURITÉ", 1);
@@ -138,6 +139,7 @@ void build_about(void)
     content_add(&content, "- Faites glisser votre doigt vers le haut ou le bas pour faire défiler les listes et les textes.", 0);
     content_add(&content, "- Le bouton « < Retour » ou le bouton Retour de l'appareil revient à l'écran d'accueil. Appuyez à nouveau dessus depuis l'accueil pour quitter l'application.", 0);
     content_add(&content, "- Dans le gestionnaire de tâches, touchez une application pour l'activer ou la fermer ; touchez un processus pour lui envoyer un signal.", 0);
+    content_add(&content, "- Dans le gestionnaire de fichiers, touchez un élément pour ouvrir ses actions ; utilisez la barre d'outils pour le tri, les fichiers cachés, le presse-papiers et la création d'éléments.", 0);
     content_add(&content, "- Sur l'écran Éclairage, les boutons -10, -1, +1 et +10 ajustent la valeur ; les boutons 0 à 100 sont des préréglages. Vous pouvez aussi toucher la barre de réglage.", 0);
     content_add(&content, "- Sur l'écran Wi-Fi et réseau, le bouton « Réseaux connus » affiche les profils enregistrés et déchiffre leurs mots de passe pour cet appareil. Ne partagez pas cet écran.", 0);
     content_add(&content, "- Sur l'écran Batterie, touchez un préréglage (60 à 100 %) ou les boutons -5/+5 pour régler la limite de charge.", 0);

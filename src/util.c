@@ -213,6 +213,11 @@ int remove_recursive(const char *path)
     return unlink(path);
 }
 
+int copy_path(const char *src, const char *dst)
+{
+    return copy_recursive(src, dst);
+}
+
 int move_path(const char *src, const char *dst)
 {
     char par[PATH_MAX];

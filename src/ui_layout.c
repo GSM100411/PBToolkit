@@ -86,7 +86,7 @@ int reset_row_h(void)
     int bottom = H - FH;
     int rh = (bottom - top - BASE / 2) / 8;
     if (rh > BASE * 4 + 8) rh = BASE * 4 + 8;
-    if (rh < BASE * 2) rh = BASE * 2;
+    if (rh < BASE * 3 + BASE / 2) rh = BASE * 3 + BASE / 2;
     return rh;
 }
 

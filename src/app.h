@@ -21,7 +21,7 @@
 #include "inkview.h"
 
 #define APP_TITLE "Boîte à outils"
-#define APP_VERSION "1.3"
+#define APP_VERSION "1.4"
 #define SYSDIR "/mnt/ext1/system"
 #define CONFIGDIR SYSDIR "/config"
 #define APP_DATA SYSDIR "/pbtoolkit"
@@ -38,7 +38,7 @@
 #define NET_FIELDS_MAX 20
 #define NET_FIELD_NAME 48
 #define NET_FIELD_VALUE 256
-#define HOME_ITEMS 14
+#define HOME_ITEMS 15
 #define TERM_LINE_LEN 150
 
 #define C_BG 0xFFFFFF
@@ -69,7 +69,9 @@ enum {
     SCR_LOG,
     SCR_ABOUT,
     SCR_BATTERY,
-    SCR_TERM
+    SCR_TERM,
+    SCR_FILES,
+    SCR_FILE_VIEW
 };
 
 enum {
@@ -86,7 +88,8 @@ enum {
     ACT_OFF,
     ACT_ABOUT,
     ACT_BATTERY,
-    ACT_TERM
+    ACT_TERM,
+    ACT_FILES
 };
 
 enum {
@@ -237,6 +240,7 @@ int path_exists(const char *path);
 int mkdir_p(const char *path);
 int remove_recursive(const char *path);
 int move_path(const char *src, const char *dst);
+int copy_path(const char *src, const char *dst);
 long long dir_size(const char *path);
 long long dir_delete_contents(const char *path, int *errs);
 void log_line(const char *fmt, ...);
@@ -264,6 +268,12 @@ int battery_set_limit(int pct, int *hardware_applied);
 void battery_apply_limit(void);
 void battery_start_monitor(void);
 void battery_timer_tick(void);
+void files_prepare(void);
+void files_draw(void);
+void files_handle_tap(int x, int y);
+int files_max_scroll(void);
+int files_go_parent(void);
+void build_file_view(void);
 void build_battery(void);
 void battery_layout(void);
 void battery_draw(void);

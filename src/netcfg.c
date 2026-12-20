@@ -52,6 +52,15 @@ static int is_secret_field(const char *name)
     return 0;
 }
 
+static NetField *net_find_field(KnownNet *net, const char *name)
+{
+    if (!net) return NULL;
+    for (int i = 0; i < net->field_count; i++) {
+        if (!strcasecmp(net->fields[i].name, name)) return &net->fields[i];
+    }
+    return NULL;
+}
+
 static const char *net_field_value(const KnownNet *net, const char *name)
 {
     if (!net) return NULL;
@@ -274,11 +283,39 @@ static int merge_secret_fields(const char *path)
         if (!nssid) nssid = net_field_value(net, "name");
         if (c->essid[0] && nssid && nssid[0] && strcasecmp(c->essid, nssid) != 0) continue;
         for (int j = 0; j < c->nfields; j++) {
+            NetField *ex = net_find_field(net, c->fields[j].name);
+            if (ex && ex->value[0] && value_printable(ex->value)) continue;
             add_field(net, c->fields[j].name, c->fields[j].value);
             merged++;
         }
     }
     return merged;
+}
+
+static int probe_secrets_from_config(const char *path)
+{
+    iconfig *cfg = OpenConfig(path, NULL);
+    if (!cfg) return 0;
+    static const char *const names[] = {
+        "key", "psk", "password", "passphrase", "wep_key", "wep_key0", "wpa_psk"
+    };
+    int found = 0;
+    for (int i = 0; i < known_count; i++) {
+        KnownNet *net = &known_nets[i];
+        for (size_t j = 0; j < sizeof(names) / sizeof(names[0]); j++) {
+            NetField *ex = net_find_field(net, names[j]);
+            if (ex && ex->value[0] && value_printable(ex->value)) continue;
+            char full[128];
+            snprintf(full, sizeof(full), "wifi.%d.%s", net->index, names[j]);
+            const char *sec = ReadSecret(cfg, full, NULL);
+            if (sec && sec[0] && value_printable(sec)) {
+                add_field(net, names[j], sec);
+                found++;
+            }
+        }
+    }
+    CloseConfigNoSave(cfg);
+    return found;
 }
 
 void scan_known_nets(void)
@@ -305,11 +342,20 @@ void scan_known_nets(void)
         if (known_count > 1) qsort(known_nets, (size_t)known_count, sizeof(KnownNet), sort_known);
         decode_config(path);
         if (strcmp(path, NETWORKCONFIGFILE) != 0 && strcmp(path, NETWORKCONFIGFILE ".back") != 0) {
-            merged_secrets = merge_secret_fields(NETWORKCONFIGFILE);
-            if (merged_secrets > 0) decode_config(NETWORKCONFIGFILE);
-            else {
-                merged_secrets = merge_secret_fields(NETWORKCONFIGFILE ".back");
-                if (merged_secrets > 0) decode_config(NETWORKCONFIGFILE ".back");
+            static const char *const secret_sources[] = {
+                NETWORKCONFIGFILE,
+                "/mnt/ext2/system/config/network.cfg",
+                NETWORKCONFIGFILE ".back"
+            };
+            for (size_t si = 0; si < sizeof(secret_sources) / sizeof(secret_sources[0]); si++) {
+                const char *src = secret_sources[si];
+                if (!strcmp(src, path)) continue;
+                int m = merge_secret_fields(src);
+                int pr = probe_secrets_from_config(src);
+                if (m + pr > 0) {
+                    merged_secrets += m + pr;
+                    decode_config(src);
+                }
             }
         }
         snprintf(known_diag, sizeof(known_diag), "Source : %s | GetNetList=%d | gestionnaire=%d | secrets=%d", path, rc, mgr, merged_secrets);

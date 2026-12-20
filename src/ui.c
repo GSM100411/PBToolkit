@@ -32,7 +32,8 @@ int max_scroll(void)
         int h = term_content.height - (term_out_bottom - term_out_top);
         return h > 0 ? h : 0;
     }
-    if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) {
+    if (screen == SCR_FILES) return files_max_scroll();
+    if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT || screen == SCR_FILE_VIEW) {
         int top = HH + BASE / 2;
         int h = top + content.height + BASE - bottom;
         return h > 0 ? h : 0;
@@ -65,6 +66,10 @@ void prepare_screen(void)
     } else if (screen == SCR_TERM) {
         terminal_init();
         terminal_layout();
+    } else if (screen == SCR_FILES) {
+        files_prepare();
+    } else if (screen == SCR_FILE_VIEW) {
+        build_file_view();
     } else if (screen == SCR_LOG) {
         build_log();
     } else if (screen == SCR_ABOUT) {
@@ -156,7 +161,10 @@ void scroll_by(int dy)
         } else if (screen == SCR_TERM) {
             y = term_out_top;
             h = term_out_bottom - term_out_top;
-        } else if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) {
+        } else if (screen == SCR_FILES) {
+            y = HH;
+            h = H - FH - y;
+        } else if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT || screen == SCR_FILE_VIEW) {
             y = HH + BASE / 2;
             h = H - FH - y;
         }
@@ -194,6 +202,7 @@ static void home_action(int act)
         case ACT_ABOUT: go_screen(SCR_ABOUT); break;
         case ACT_BATTERY: go_screen(SCR_BATTERY); break;
         case ACT_TERM: go_screen(SCR_TERM); break;
+        case ACT_FILES: go_screen(SCR_FILES); break;
         default: break;
     }
 }
@@ -474,6 +483,19 @@ static void handle_wifi_tap(int x, int y)
 
 static int home_defs_act(int i);
 
+static void go_back(void)
+{
+    if (screen == SCR_FILE_VIEW) {
+        go_screen(SCR_FILES);
+        return;
+    }
+    if (screen == SCR_FILES && files_go_parent()) {
+        refresh_current();
+        return;
+    }
+    go_home();
+}
+
 static void handle_home_tap(int x, int y)
 {
     for (int i = 0; i < HOME_ITEMS; i++) {
@@ -493,7 +515,7 @@ static void handle_home_tap(int x, int y)
 
 static int home_defs_act(int i)
 {
-    static const int acts[HOME_ITEMS] = { ACT_TASKS, ACT_CACHE, ACT_RESET, ACT_LIGHT, ACT_WIFI, ACT_INFO, ACT_BATTERY, ACT_TERM, ACT_SHOT, ACT_REFRESH, ACT_LOG, ACT_REBOOT, ACT_OFF, ACT_ABOUT };
+    static const int acts[HOME_ITEMS] = { ACT_TASKS, ACT_CACHE, ACT_RESET, ACT_LIGHT, ACT_WIFI, ACT_INFO, ACT_BATTERY, ACT_TERM, ACT_FILES, ACT_SHOT, ACT_REFRESH, ACT_LOG, ACT_REBOOT, ACT_OFF, ACT_ABOUT };
     if (i < 0 || i >= HOME_ITEMS) return 0;
     return acts[i];
 }
@@ -501,7 +523,7 @@ static int home_defs_act(int i)
 void handle_tap(int x, int y)
 {
     if (x < 0 || x > W || y < 0 || y > H) return;
-    if (screen != SCR_HOME && rect_hit(&r_hb, x, y)) { go_home(); return; }
+    if (screen != SCR_HOME && rect_hit(&r_hb, x, y)) { go_back(); return; }
     switch (screen) {
         case SCR_HOME:
             handle_home_tap(x, y);
@@ -524,10 +546,14 @@ void handle_tap(int x, int y)
         case SCR_TERM:
             terminal_handle_tap(x, y);
             break;
+        case SCR_FILES:
+            files_handle_tap(x, y);
+            break;
         case SCR_NETS:
         case SCR_INFO:
         case SCR_LOG:
         case SCR_ABOUT:
+        case SCR_FILE_VIEW:
             if (max_scroll() <= 0) break;
             if (y > H / 2) scroll_page(1);
             else scroll_page(-1);
@@ -540,7 +566,7 @@ int handle_key(int key)
 {
     if (key == IV_KEY_BACK || key == IV_KEY_HOME) {
         if (screen != SCR_HOME) {
-            go_home();
+            go_back();
             return 1;
         }
         CloseApp();
@@ -616,6 +642,13 @@ static int main_handler(int type, int par1, int par2)
             if (dragging) {
                 int dy = drag_last_y - drag_down_y;
                 dragging = 0;
+                if (drag_down_y <= HH && dy > BASE * 3) {
+                    control_panel cp;
+                    memset(&cp, 0, sizeof(cp));
+                    log_line("Ouverture du panneau de contrôle système");
+                    OpenControlPanel(&cp);
+                    return 1;
+                }
                 scroll_by(-dy);
             } else {
                 handle_tap(par1, par2);
@@ -641,12 +674,9 @@ static int main_handler(int type, int par1, int par2)
             partial_count = 0;
             return 1;
         case EVT_FOREGROUND:
-            if (screen == SCR_WIFI || screen == SCR_HOME || screen == SCR_NETS ||
-                screen == SCR_BATTERY || screen == SCR_TERM) {
-                prepare_screen();
-                draw_screen();
-                display_update(0);
-            }
+            prepare_screen();
+            draw_screen();
+            display_update(0);
             return 1;
         case EVT_EXIT:
             ClearTimer(battery_timer_tick);
