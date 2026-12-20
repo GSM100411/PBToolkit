@@ -15,7 +15,7 @@ static void cfg_trim_left(char **ps)
 static void cfg_trim_right(char *s)
 {
     int n = (int)strlen(s);
-    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\r')) s[--n] = 0;
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\r' || s[n - 1] == '\n')) s[--n] = 0;
 }
 
 static int known_index(const char *s, size_t len, int *out)
@@ -50,6 +50,35 @@ static int is_secret_field(const char *name)
         ends_with(name, "_wpa_psk") || ends_with(name, "_wep_key") ||
         ends_with(name, "_secret")) return 1;
     return 0;
+}
+
+static const char *net_field_value(const KnownNet *net, const char *name)
+{
+    if (!net) return NULL;
+    for (int i = 0; i < net->field_count; i++) {
+        if (!strcasecmp(net->fields[i].name, name)) return net->fields[i].value;
+    }
+    return NULL;
+}
+
+static int net_security(const KnownNet *net)
+{
+    const char *v = net_field_value(net, "security");
+    if (!v) v = net_field_value(net, "security_type");
+    if (!v) v = net_field_value(net, "encryption");
+    if (!v) v = net_field_value(net, "enc");
+    return (v && v[0]) ? atoi(v) : -1;
+}
+
+static const char *security_label(int v)
+{
+    switch (v) {
+        case NO: return "Ouvert";
+        case WEP: return "WEP";
+        case WPAEAP: return "WPA Entreprise";
+        case WPAPSK: return "WPA/WPA2 personnel";
+        default: return NULL;
+    }
 }
 
 static KnownNet *known_slot(int index)
@@ -168,6 +197,90 @@ static int try_config_path(const char *path, const char *label)
     return 1;
 }
 
+typedef struct {
+    int used;
+    int index;
+    char essid[128];
+    int nfields;
+    struct {
+        char name[NET_FIELD_NAME];
+        char value[NET_FIELD_VALUE];
+    } fields[8];
+} SecretCandidate;
+
+static SecretCandidate secret_cands[MAX_KNOWN_NETS];
+
+static SecretCandidate *secret_cand(int index)
+{
+    for (int i = 0; i < MAX_KNOWN_NETS; i++) {
+        if (secret_cands[i].used && secret_cands[i].index == index) return &secret_cands[i];
+    }
+    for (int i = 0; i < MAX_KNOWN_NETS; i++) {
+        if (!secret_cands[i].used) {
+            memset(&secret_cands[i], 0, sizeof(secret_cands[i]));
+            secret_cands[i].used = 1;
+            secret_cands[i].index = index;
+            return &secret_cands[i];
+        }
+    }
+    return NULL;
+}
+
+static int merge_secret_fields(const char *path)
+{
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+    memset(secret_cands, 0, sizeof(secret_cands));
+    char line[2048];
+    while (fgets(line, sizeof(line), fp)) {
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = 0;
+        char *key = line;
+        char *val = eq + 1;
+        cfg_trim_left(&key);
+        cfg_trim_right(key);
+        cfg_trim_left(&val);
+        cfg_trim_right(val);
+        if (strncmp(key, "wifi.", 5) != 0) continue;
+        char *dot = strchr(key + 5, '.');
+        if (!dot) continue;
+        int idx = -1;
+        if (known_index(key + 5, (size_t)(dot - (key + 5)), &idx) != 0) continue;
+        const char *fname = dot + 1;
+        SecretCandidate *c = secret_cand(idx);
+        if (!c) continue;
+        if (!strcasecmp(fname, "essid") || !strcasecmp(fname, "ssid") || !strcasecmp(fname, "name")) {
+            if (!c->essid[0]) copy_str(c->essid, sizeof(c->essid), val);
+        } else if (is_secret_field(fname)) {
+            if (c->nfields >= (int)(sizeof(c->fields) / sizeof(c->fields[0]))) continue;
+            copy_str(c->fields[c->nfields].name, NET_FIELD_NAME, fname);
+            copy_str(c->fields[c->nfields].value, NET_FIELD_VALUE, val);
+            c->nfields++;
+        }
+    }
+    fclose(fp);
+    int merged = 0;
+    for (int i = 0; i < MAX_KNOWN_NETS; i++) {
+        SecretCandidate *c = &secret_cands[i];
+        if (!c->used || c->nfields == 0) continue;
+        KnownNet *net = NULL;
+        for (int j = 0; j < known_count; j++) {
+            if (known_nets[j].index == c->index) { net = &known_nets[j]; break; }
+        }
+        if (!net) continue;
+        const char *nssid = net_field_value(net, "essid");
+        if (!nssid) nssid = net_field_value(net, "ssid");
+        if (!nssid) nssid = net_field_value(net, "name");
+        if (c->essid[0] && nssid && nssid[0] && strcasecmp(c->essid, nssid) != 0) continue;
+        for (int j = 0; j < c->nfields; j++) {
+            add_field(net, c->fields[j].name, c->fields[j].value);
+            merged++;
+        }
+    }
+    return merged;
+}
+
 void scan_known_nets(void)
 {
     memset(known_nets, 0, sizeof(known_nets));
@@ -187,10 +300,19 @@ void scan_known_nets(void)
     } else if (try_config_path(NETWORKCONFIGFILE ".back", "sauvegarde de la configuration réseau")) {
         path = NETWORKCONFIGFILE ".back";
     }
+    int merged_secrets = 0;
     if (path) {
         if (known_count > 1) qsort(known_nets, (size_t)known_count, sizeof(KnownNet), sort_known);
         decode_config(path);
-        snprintf(known_diag, sizeof(known_diag), "Source : %s | GetNetList=%d | gestionnaire=%d", path, rc, mgr);
+        if (strcmp(path, NETWORKCONFIGFILE) != 0 && strcmp(path, NETWORKCONFIGFILE ".back") != 0) {
+            merged_secrets = merge_secret_fields(NETWORKCONFIGFILE);
+            if (merged_secrets > 0) decode_config(NETWORKCONFIGFILE);
+            else {
+                merged_secrets = merge_secret_fields(NETWORKCONFIGFILE ".back");
+                if (merged_secrets > 0) decode_config(NETWORKCONFIGFILE ".back");
+            }
+        }
+        snprintf(known_diag, sizeof(known_diag), "Source : %s | GetNetList=%d | gestionnaire=%d | secrets=%d", path, rc, mgr, merged_secrets);
     } else {
         snprintf(known_diag, sizeof(known_diag), "GetNetList=%d, gestionnaire=%d, %s %s", rc, mgr,
                  NETWORKCONFIGFILE, path_exists(NETWORKCONFIGFILE) ? "présent mais sans profil wifi.N.* lisible" : "absent");
@@ -218,10 +340,28 @@ static const char *field_label(const char *name, char *buf, size_t n)
     if (!strcasecmp(name, "port")) return "Port";
     if (!strcasecmp(name, "priority")) return "Priorité";
     if (!strcasecmp(name, "hidden")) return "Réseau masqué";
+    if (!strcasecmp(name, "mode")) return "Mode de connexion";
     if (!strcasecmp(name, "bssid")) return "BSSID";
     if (!strcasecmp(name, "channel")) return "Canal";
     snprintf(buf, n, "Champ %s", name);
     return buf;
+}
+
+static void format_field_value(const NetField *f, char *out, size_t n)
+{
+    if (!strcasecmp(f->name, "security") || !strcasecmp(f->name, "security_type") ||
+        !strcasecmp(f->name, "encryption") || !strcasecmp(f->name, "enc")) {
+        int v = atoi(f->value);
+        const char *lbl = security_label(v);
+        if (lbl) snprintf(out, n, "%s (%d)", lbl, v);
+        else snprintf(out, n, "%s", f->value);
+        return;
+    }
+    if (!strcasecmp(f->name, "hidden")) {
+        snprintf(out, n, "%s", (f->value[0] == '1') ? "Oui" : "Non");
+        return;
+    }
+    copy_str(out, n, f->value);
 }
 
 void build_known_nets(void)
@@ -231,7 +371,7 @@ void build_known_nets(void)
     content_add(&content, "RÉSEAUX WI-FI CONNUS", 1);
     if (known_source[0]) content_line(&content, "Source : %s", known_source);
     else content_line(&content, "Configuration : %s", NETWORKCONFIGFILE);
-    content_add(&content, "Les mots de passe sont déchiffrés uniquement pour cet appareil. Ne partagez pas cet écran.", 0);
+    content_add(&content, "Les mots de passe disponibles sont déchiffrés uniquement pour cet appareil. Ne partagez pas cet écran.", 0);
     if (known_count == 0) {
         content_add(&content, "\nAucun réseau Wi-Fi connu n'a été trouvé.", 0);
         content_line(&content, "Diagnostic : %s", known_diag);
@@ -251,13 +391,20 @@ void build_known_nets(void)
             if (f->secret && f->value[0]) has_secret = 1;
             char lbuf[96];
             const char *label = field_label(f->name, lbuf, sizeof(lbuf));
-            const char *val = f->value;
+            char vbuf[NET_FIELD_VALUE];
+            format_field_value(f, vbuf, sizeof(vbuf));
+            const char *val = vbuf;
             if (f->secret && (!val[0] || !value_printable(val))) val = "(indisponible)";
             else if (!val[0]) val = "(vide)";
             char line[512];
             snprintf(line, sizeof(line), "%s : %s", label, val);
             content_add(&content, line, 0);
         }
-        if (!has_secret) content_add(&content, "Mot de passe : aucun (réseau ouvert ou non enregistré)", 0);
+        if (!has_secret) {
+            int sec = net_security(net);
+            if (sec == NO) content_add(&content, "Mot de passe : aucun (réseau ouvert)", 0);
+            else if (sec > 0) content_add(&content, "Mot de passe : non fourni par le gestionnaire réseau (réseau protégé)", 0);
+            else content_add(&content, "Mot de passe : non disponible", 0);
+        }
     }
 }

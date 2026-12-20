@@ -122,7 +122,7 @@ void build_about(void)
     content_add(&content, "- Vidage sûr des caches applicatifs et des lecteurs, sans supprimer les métadonnées Legimi, l'état de lecture, les réglages ni les livres.", 0);
     content_add(&content, "- Réinitialisations ciblées : réglages de lecture, bibliothèque, Wi-Fi, écran d'accueil et interface globale.", 0);
     content_add(&content, "- Éclairage : luminosité et lumière chaude, activation et désactivation.", 0);
-    content_add(&content, "- Wi-Fi : état, adresse IP, passerelle, DNS, MAC, signal et détail des réseaux connus via le gestionnaire réseau et le fichier de configuration.", 0);
+    content_add(&content, "- Wi-Fi : état, adresse IP, passerelle, DNS, MAC, signal et détail des réseaux connus via le gestionnaire réseau et le fichier de configuration. Les réseaux protégés ne sont plus présentés à tort comme ouverts, et les secrets disponibles dans network.cfg sont fusionnés par SSID.", 0);
     content_add(&content, "- Batterie : niveau, santé, tension, courant, température, charge et énergie, avec limite de charge réglable. Si le contrôleur n'expose pas de seuil modifiable, une alerte logicielle prévient lorsque la limite est atteinte.", 0);
     content_add(&content, "- Terminal intégré : saisie de commandes avec le clavier tactile, sortie stdout/stderr, dossier courant conservé, délai maximal de 10 secondes par commande.", 0);
     content_add(&content, "- Informations système détaillées (dont la durée exacte de fonctionnement en jours, heures, minutes et secondes), capture d'écran, rafraîchissement complet de l'écran et journal des actions.", 0);

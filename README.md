@@ -1,4 +1,4 @@
-# Boîte à outils PocketBook - version 1.2
+# Boîte à outils PocketBook - version 1.3
 
 Application native InkView pour liseuses PocketBook récentes, conçue et testée pour l'InkPad Color 3 (modèle 743K3, plateforme B300, firmware 6.8+).
 
@@ -24,10 +24,10 @@ L'application s'exécute avec les droits de l'utilisateur `reader` et ne nécess
 - **Restaurer une sauvegarde** : remet en place la dernière sauvegarde non restaurée. Les fichiers remplacés sont conservés dans le dossier `replaced` de la sauvegarde.
 - **Purger les sauvegardes** : supprime définitivement l'historique des sauvegardes.
 - **Éclairage** : luminosité, lumière chaude, activation/désactivation, préréglages et ouverture des réglages système.
-- **Wi-Fi et réseau** : état détaillé (SSID, interface, IP, masque, passerelle, DNS, MAC, signal, débit), connexion, déconnexion, accès aux informations système et écran **Réseaux connus**. Cet écran démarre le gestionnaire réseau si nécessaire, exporte les profils avec `GetNetList()` vers un fichier temporaire sous `pbtoolkit`, puis se rabat sur `network.cfg` et sa sauvegarde `.back`. En cas d'échec, un diagnostic (code `GetNetList`, état du gestionnaire, présence du fichier) est affiché.
+- **Wi-Fi et réseau** : état détaillé (SSID, interface, IP, masque, passerelle, DNS, MAC, signal, débit), connexion, déconnexion, accès aux informations système et écran **Réseaux connus**. Cet écran démarre le gestionnaire réseau si nécessaire, exporte les profils avec `GetNetList()` vers un fichier temporaire sous `pbtoolkit`, puis se rabat sur `network.cfg` et sa sauvegarde `.back`. Les champs `security` sont interprétés (0 = ouvert, 3 = WPA/WPA2 personnel) et un réseau protégé sans clé exportée n'est plus affiché comme ouvert. Les secrets présents dans `network.cfg` sont fusionnés par SSID lorsqu'ils sont disponibles. En cas d'échec, un diagnostic (code `GetNetList`, état du gestionnaire, présence du fichier, secrets fusionnés) est affiché.
 - **Batterie** : niveau, état, santé, technologie, tension, courant, température, charge et énergie issus de `/sys/class/power_supply`, avec limite de charge réglable de 40 à 100 % (préréglages 60, 70, 80, 85, 90, 95 et 100 %, boutons -5/+5). Sur les contrôleurs qui exposent un seuil inscriptible (`charge_control_end_threshold`, `charge_stop_threshold` ou `stop_charge_threshold`), la limite est appliquée par le matériel. Sur la plateforme B300, le pilote AXP n'expose aucun seuil : la limite enregistrée dans `settings.cfg` déclenche une alerte lorsque la batterie atteint le seuil pendant la charge, renouvelée au maximum toutes les 15 minutes.
 - **Terminal** : saisie de commandes via le clavier tactile système, exécution par `/bin/sh -c` avec capture de stdout et stderr, sortie défilante, boutons « Relancer » et « Effacer », commandes locales `cd`, `pwd`, `clear`, `help`, `exit`, conservation du dossier courant et délai maximal de 10 secondes par commande.
-- **Interface e-ink légère** : fond clair, contraste élevé, faibles aplats, rafraîchissements partiels et rafraîchissement complet périodique.
+- **Interface e-ink légère** : fond clair, contraste élevé, faibles aplats, rafraîchissements partiels et rafraîchissement complet périodique. Le **mode sombre** suit l'inversion d'écran du système : l'application déclare `APP_CAPABILITY_SUPPORT_SCREEN_INVERSION` et se redessine sur `EVT_SCREEN_INVERSION_MODE_CHANGED`.
 - **Informations système** : modèle, firmware, noyau, batterie détaillée et limite de charge, éclairage, mémoire, stockage, carte SD, réseau, système et durée de fonctionnement exacte (jours, heures, minutes, secondes).
 - **Capture d'écran**, **rafraîchissement complet de l'écran**, **journal horodaté**, **redémarrage**, **extinction** et **à propos**.
 

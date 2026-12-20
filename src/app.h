@@ -21,7 +21,7 @@
 #include "inkview.h"
 
 #define APP_TITLE "Boîte à outils"
-#define APP_VERSION "1.2"
+#define APP_VERSION "1.3"
 #define SYSDIR "/mnt/ext1/system"
 #define CONFIGDIR SYSDIR "/config"
 #define APP_DATA SYSDIR "/pbtoolkit"

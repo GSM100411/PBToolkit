@@ -583,6 +583,8 @@ static int main_handler(int type, int par1, int par2)
         case EVT_INIT:
             recompute_layout();
             init_fonts();
+            IvSetAppCapability(IvGetAppCapability() | APP_CAPABILITY_SUPPORT_SCREEN_INVERSION);
+            log_line("Mode sombre système : %s", IvGetScreenModeInversion() ? "activé" : "désactivé");
             battery_load_settings();
             battery_scan_limit();
             battery_start_monitor();
@@ -621,6 +623,14 @@ static int main_handler(int type, int par1, int par2)
             break;
         case EVT_KEYPRESS:
             return handle_key(par1);
+        case EVT_SCREEN_INVERSION_MODE_CHANGED:
+            prepare_screen();
+            clamp_scroll();
+            draw_screen();
+            FullUpdate();
+            partial_count = 0;
+            log_line("Mode sombre système : %s", IvGetScreenModeInversion() ? "activé" : "désactivé");
+            return 1;
         case EVT_ORIENTATION:
             recompute_layout();
             init_fonts();
