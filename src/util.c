@@ -38,9 +38,11 @@ void fmt_duration(long secs, char *out, size_t n)
     long d = secs / 86400;
     long h = (secs % 86400) / 3600;
     long m = (secs % 3600) / 60;
-    if (d > 0) snprintf(out, n, "%ld j %ld h %ld min", d, h, m);
-    else if (h > 0) snprintf(out, n, "%ld h %ld min", h, m);
-    else snprintf(out, n, "%ld min", m);
+    long s = secs % 60;
+    if (d > 0) snprintf(out, n, "%ld j %ld h %ld min %ld s", d, h, m, s);
+    else if (h > 0) snprintf(out, n, "%ld h %ld min %ld s", h, m, s);
+    else if (m > 0) snprintf(out, n, "%ld min %ld s", m, s);
+    else snprintf(out, n, "%ld s", s);
 }
 
 void fmt_cpu(long ticks, char *out, size_t n)

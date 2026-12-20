@@ -1,25 +1,25 @@
 #include "app.h"
 
+static int add_cache_dir(char dirs[][PATH_MAX], int *n, int max, const char *path)
+{
+    if (!path || !path[0] || *n >= max) return 0;
+    struct stat st;
+    if (lstat(path, &st) != 0 || !S_ISDIR(st.st_mode)) return 0;
+    if (strncmp(path, APP_DATA, strlen(APP_DATA)) == 0) return 0;
+    for (int i = 0; i < *n; i++) if (!strcmp(dirs[i], path)) return 0;
+    copy_str(dirs[*n], PATH_MAX, path);
+    (*n)++;
+    return 1;
+}
+
 int collect_cache_dirs(char dirs[][PATH_MAX], int max)
 {
     int n = 0;
-    const char *fixed[] = {
-        SYSDIR "/cache",
-        SYSDIR "/tmp",
-        "/mnt/ext2/system/cache",
-        "/mnt/ext2/system/tmp"
-    };
-    for (size_t i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++) {
-        struct stat st;
-        if (stat(fixed[i], &st) == 0 && S_ISDIR(st.st_mode) && n < max) {
-            copy_str(dirs[n], PATH_MAX, fixed[i]);
-            n++;
-        }
-    }
+    add_cache_dir(dirs, &n, max, SYSDIR "/cache");
+    add_cache_dir(dirs, &n, max, "/mnt/ext2/system/cache");
     const char *parents[] = {
         "/mnt/ext1/applications",
-        SYSDIR,
-        "/mnt/ext2/system"
+        SYSDIR
     };
     for (size_t pi = 0; pi < sizeof(parents) / sizeof(parents[0]); pi++) {
         DIR *d = opendir(parents[pi]);
@@ -30,26 +30,13 @@ int collect_cache_dirs(char dirs[][PATH_MAX], int max)
             char p[PATH_MAX];
             snprintf(p, sizeof(p), "%s/%s", parents[pi], e->d_name);
             struct stat st;
-            if (stat(p, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
-            if (strstr(p, APP_DATA)) continue;
+            if (lstat(p, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+            if (strncmp(p, APP_DATA, strlen(APP_DATA)) == 0) continue;
             char c[PATH_MAX];
-            if (!strcasecmp(e->d_name, "cache") && n < max) {
-                int dup = 0;
-                for (int k = 0; k < n; k++) if (!strcmp(dirs[k], p)) dup = 1;
-                if (!dup) copy_str(dirs[n++], PATH_MAX, p);
-            }
             snprintf(c, sizeof(c), "%s/cache", p);
-            if (stat(c, &st) == 0 && S_ISDIR(st.st_mode) && n < max) {
-                int dup = 0;
-                for (int k = 0; k < n; k++) if (!strcmp(dirs[k], c)) dup = 1;
-                if (!dup) copy_str(dirs[n++], PATH_MAX, c);
-            }
+            add_cache_dir(dirs, &n, max, c);
             snprintf(c, sizeof(c), "%s/data/cache", p);
-            if (stat(c, &st) == 0 && S_ISDIR(st.st_mode) && n < max) {
-                int dup = 0;
-                for (int k = 0; k < n; k++) if (!strcmp(dirs[k], c)) dup = 1;
-                if (!dup) copy_str(dirs[n++], PATH_MAX, c);
-            }
+            add_cache_dir(dirs, &n, max, c);
         }
         closedir(d);
     }

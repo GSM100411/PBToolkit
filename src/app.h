@@ -21,7 +21,7 @@
 #include "inkview.h"
 
 #define APP_TITLE "Boîte à outils"
-#define APP_VERSION "1.0"
+#define APP_VERSION "1.1"
 #define SYSDIR "/mnt/ext1/system"
 #define CONFIGDIR SYSDIR "/config"
 #define APP_DATA SYSDIR "/pbtoolkit"
@@ -30,23 +30,29 @@
 #define MAX_PATHS 128
 #define MAX_APPS 64
 #define MAX_PROCS 300
-#define MAX_LINES 420
-#define LINE_LEN 200
+#define MAX_LINES 700
+#define LINE_LEN 240
+#define MAX_KNOWN_NETS 24
+#define NET_FIELDS_MAX 20
+#define NET_FIELD_NAME 48
+#define NET_FIELD_VALUE 256
 
 #define C_BG 0xFFFFFF
-#define C_INK 0x141414
-#define C_MUTED 0x666666
-#define C_CARD 0xEEF1F4
-#define C_CARD2 0xF8F9FB
-#define C_NAVY 0x16324A
-#define C_NAVY2 0x244B6B
-#define C_BLUE 0x1F6FB2
-#define C_GREEN 0x1B7F5A
-#define C_ORANGE 0xB45309
-#define C_RED 0xB32020
-#define C_PURPLE 0x6B4FA0
-#define C_TEAL 0x0E7490
+#define C_INK 0x111111
+#define C_MUTED 0x555555
+#define C_CARD 0xFFFFFF
+#define C_CARD2 0xFFFFFF
+#define C_NAVY 0x111111
+#define C_NAVY2 0x333333
+#define C_BLUE 0x222222
+#define C_GREEN 0x222222
+#define C_ORANGE 0x333333
+#define C_RED 0x000000
+#define C_PURPLE 0x333333
+#define C_TEAL 0x222222
 #define C_WHITE 0xFFFFFF
+#define C_RULE 0x9A9A9A
+#define C_SOFT 0xF2F2F2
 
 enum {
     SCR_HOME = 0,
@@ -54,6 +60,7 @@ enum {
     SCR_RESET,
     SCR_LIGHT,
     SCR_WIFI,
+    SCR_NETS,
     SCR_INFO,
     SCR_LOG,
     SCR_ABOUT
@@ -126,6 +133,18 @@ typedef struct {
 } Content;
 
 typedef struct {
+    char name[NET_FIELD_NAME];
+    char value[NET_FIELD_VALUE];
+    int secret;
+} NetField;
+
+typedef struct {
+    int index;
+    int field_count;
+    NetField fields[NET_FIELDS_MAX];
+} KnownNet;
+
+typedef struct {
     NET_STATE state;
     char ssid[128];
     char dev[64];
@@ -146,7 +165,7 @@ extern Rect r_hb, r_tab_apps, r_tab_procs;
 extern Rect l_bright_bar, l_bright_presets[5], l_bright_adj[4], l_toggle;
 extern Rect l_warm_bar, l_warm_presets[5], l_warm_adj[4], l_sys_btn;
 extern int light_supported, light_has_warm;
-extern Rect r_wifi_btn[5];
+extern Rect r_wifi_btn[6];
 extern int wifi_info_y, wifi_row_h;
 extern int screen;
 extern int scroll_px;
@@ -157,6 +176,8 @@ extern AppRow apps[MAX_APPS];
 extern int app_count;
 extern ProcRow procs[MAX_PROCS];
 extern int proc_count;
+extern KnownNet known_nets[MAX_KNOWN_NETS];
+extern int known_count;
 
 int min_i(int a, int b);
 int max_i(int a, int b);
@@ -191,6 +212,8 @@ int find_latest_backup(char *out, size_t out_sz);
 int count_backups(void);
 int restore_backup(const char *bdir, int *failed);
 void get_net_details(NetDetails *nd);
+void scan_known_nets(void);
+void build_known_nets(void);
 const char *net_state_label(NET_STATE s);
 int net_state_color(NET_STATE s);
 int fl_bright(void);
@@ -216,6 +239,7 @@ int reset_row_h(void);
 void draw_screen(void);
 void draw_busy(const char *title, const char *sub);
 void refresh_current(void);
+void refresh_full(void);
 void prepare_screen(void);
 void go_home(void);
 void go_screen(int s);

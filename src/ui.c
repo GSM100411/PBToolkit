@@ -21,7 +21,7 @@ int max_scroll(void)
         int h = top + 8 * reset_row_h() - bottom;
         return h > 0 ? h : 0;
     }
-    if (screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) {
+    if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) {
         int top = HH + BASE / 2;
         int h = top + content.height + BASE - bottom;
         return h > 0 ? h : 0;
@@ -36,12 +36,16 @@ void clamp_scroll(void)
     if (scroll_px < 0) scroll_px = 0;
 }
 
+static int partial_count = 0;
+
 void prepare_screen(void)
 {
     if (screen == SCR_TASKS) {
         multitasking_ok = MultitaskingSupported();
         scan_tasks();
         scan_procs();
+    } else if (screen == SCR_NETS) {
+        build_known_nets();
     } else if (screen == SCR_INFO) {
         build_info();
     } else if (screen == SCR_LOG) {
@@ -51,12 +55,47 @@ void prepare_screen(void)
     }
 }
 
+static void display_update(int force_full)
+{
+    partial_count++;
+    if (force_full || partial_count >= 16) {
+        FullUpdate();
+        partial_count = 0;
+    } else {
+        PartialUpdate(0, 0, W, H);
+    }
+}
+
+static void display_update_region(int x, int y, int w, int h)
+{
+    partial_count++;
+    if (partial_count >= 16) {
+        FullUpdate();
+        partial_count = 0;
+        return;
+    }
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x + w > W) w = W - x;
+    if (y + h > H) h = H - y;
+    if (w > 0 && h > 0) PartialUpdate(x, y, w, h);
+}
+
 void refresh_current(void)
 {
     prepare_screen();
     clamp_scroll();
     draw_screen();
+    display_update(0);
+}
+
+void refresh_full(void)
+{
+    prepare_screen();
+    clamp_scroll();
+    draw_screen();
     FullUpdate();
+    partial_count = 0;
 }
 
 void go_home(void)
@@ -65,7 +104,7 @@ void go_home(void)
     scroll_px = 0;
     dragging = 0;
     draw_screen();
-    FullUpdate();
+    display_update(0);
 }
 
 void go_screen(int s)
@@ -77,7 +116,7 @@ void go_screen(int s)
     prepare_screen();
     clamp_scroll();
     draw_screen();
-    FullUpdate();
+    display_update(0);
 }
 
 static void scroll_by(int dy)
@@ -87,7 +126,18 @@ static void scroll_by(int dy)
     clamp_scroll();
     if (scroll_px != old) {
         draw_screen();
-        FullUpdate();
+        int x = 0, y = 0, w = W, h = H;
+        if (screen == SCR_TASKS) {
+            y = tasks_list_top();
+            h = H - FH - y;
+        } else if (screen == SCR_RESET) {
+            y = HH + BASE / 2;
+            h = H - FH - y;
+        } else if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) {
+            y = HH + BASE / 2;
+            h = H - FH - y;
+        }
+        display_update_region(x, y, w, h);
     }
 }
 
@@ -387,8 +437,10 @@ static void handle_wifi_tap(int x, int y)
         OpenNetworkInfo();
         refresh_current();
     } else if (rect_hit(&r_wifi_btn[3], x, y)) {
-        refresh_current();
+        go_screen(SCR_NETS);
     } else if (rect_hit(&r_wifi_btn[4], x, y)) {
+        refresh_current();
+    } else if (rect_hit(&r_wifi_btn[5], x, y)) {
         SendGlobalRequest(REQ_NETWORK);
         usleep(300000);
         refresh_current();
@@ -441,6 +493,7 @@ void handle_tap(int x, int y)
         case SCR_WIFI:
             handle_wifi_tap(x, y);
             break;
+        case SCR_NETS:
         case SCR_INFO:
         case SCR_LOG:
         case SCR_ABOUT:
@@ -503,6 +556,7 @@ static int main_handler(int type, int par1, int par2)
             clamp_scroll();
             draw_screen();
             FullUpdate();
+            partial_count = 0;
             return 1;
         case EVT_POINTERDOWN:
             drag_down_x = par1;
@@ -535,11 +589,13 @@ static int main_handler(int type, int par1, int par2)
             clamp_scroll();
             draw_screen();
             FullUpdate();
+            partial_count = 0;
             return 1;
         case EVT_FOREGROUND:
-            if (screen == SCR_WIFI || screen == SCR_HOME) {
+            if (screen == SCR_WIFI || screen == SCR_HOME || screen == SCR_NETS) {
+                if (screen == SCR_NETS) prepare_screen();
                 draw_screen();
-                FullUpdate();
+                display_update(0);
             }
             return 1;
         case EVT_EXIT:

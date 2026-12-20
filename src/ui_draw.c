@@ -22,12 +22,13 @@ static const HomeDef home_defs[12] = {
     { ACT_ABOUT,   "À propos", "Fonctions, sauvegardes et précautions", C_PURPLE }
 };
 
-static const char *screen_titles[8] = {
+static const char *screen_titles[9] = {
     "Boîte à outils",
     "Tâches et processus",
     "Réinitialiser",
     "Éclairage",
     "Wi-Fi et réseau",
+    "Réseaux Wi-Fi connus",
     "Informations système",
     "Journal",
     "À propos"
@@ -61,33 +62,35 @@ static void status_refresh_values(void)
 
 static void draw_header(void)
 {
-    FillArea(0, 0, W, HH, C_NAVY);
+    FillArea(0, 0, W, HH, C_BG);
+    FillArea(0, HH - 1, W, 1, C_RULE);
     int bh = BASE * 2;
     r_hb.x = M;
     r_hb.y = (HH - bh) / 2;
     r_hb.w = BACK_W;
     r_hb.h = bh;
     if (screen != SCR_HOME) {
-        draw_button(&r_hb, "< Retour", C_NAVY2, C_WHITE, f_bold);
+        draw_button(&r_hb, "< Retour", C_NAVY2, C_INK, f_bold);
     }
     int tx = (screen == SCR_HOME) ? M : (M + BACK_W + M);
     int tw = W - tx - M;
     char title[128];
     fit_text(title, sizeof(title), screen_titles[screen], tw, f_h1);
-    SetFont(f_h1, C_WHITE);
+    SetFont(f_h1, C_INK);
     DrawTextRect(tx, 0, tw, HH, title, ALIGN_LEFT | VALIGN_MIDDLE);
 }
 
 static void draw_footer(void)
 {
     int y = H - FH;
-    FillArea(0, y, W, FH, C_CARD);
+    FillArea(0, y, W, FH, C_BG);
+    FillArea(0, y, W, 1, C_RULE);
     const char *hint = "Touchez une action pour commencer";
     if (screen == SCR_TASKS) hint = "Glissez pour faire défiler - touchez une application ou un processus";
     else if (screen == SCR_RESET) hint = "Glissez si nécessaire - chaque réinitialisation crée une sauvegarde";
     else if (screen == SCR_LIGHT) hint = "Touchez une barre ou un bouton pour régler l'éclairage";
     else if (screen == SCR_WIFI) hint = "Touchez les boutons pour agir sur la connexion";
-    else if (screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) hint = "Glissez vers le haut pour lire la suite";
+    else if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) hint = "Glissez vers le haut pour lire la suite";
     char fitted[160];
     fit_text(fitted, sizeof(fitted), hint, W - 2 * M, f_small);
     SetFont(f_small, C_MUTED);
@@ -109,17 +112,16 @@ static void draw_status_cards(void)
     else snprintf(vals[1], sizeof(vals[1]), "Indisponible");
     if (status_battery_pct >= 0) snprintf(vals[2], sizeof(vals[2]), "%d %% (%s)", status_battery_pct, IsCharging() ? "charge" : "batterie");
     else snprintf(vals[2], sizeof(vals[2]), "Indisponible");
-    int colors[3] = { C_TEAL, C_BLUE, status_battery_pct >= 0 && status_battery_pct <= 15 ? C_RED : C_GREEN };
     for (int i = 0; i < 3; i++) {
         int x = M + i * (cw + gap);
-        FillArea(x, y, cw, h, C_CARD2);
-        FillArea(x, y, BASE / 3 + 1, h, colors[i]);
+        FillArea(x, y, cw, h, C_BG);
+        DrawRect(x, y, cw, h, C_RULE);
         SetFont(f_tiny, C_MUTED);
-        DrawTextRect(x + BASE, y + BASE / 3, cw - BASE, BASE * 3 / 2, labels[i], ALIGN_LEFT | VALIGN_MIDDLE);
+        DrawTextRect(x + BASE / 2, y + BASE / 3, cw - BASE, BASE * 3 / 2, labels[i], ALIGN_LEFT | VALIGN_MIDDLE);
         SetFont(f_bold, C_INK);
         char v[64];
-        fit_text(v, sizeof(v), vals[i], cw - BASE - BASE / 2, f_bold);
-        DrawTextRect(x + BASE, y + h / 2, cw - BASE - BASE / 2, h / 2 - BASE / 3, v, ALIGN_LEFT | VALIGN_MIDDLE);
+        fit_text(v, sizeof(v), vals[i], cw - BASE, f_bold);
+        DrawTextRect(x + BASE / 2, y + h / 2, cw - BASE, h / 2 - BASE / 3, v, ALIGN_LEFT | VALIGN_MIDDLE);
     }
 }
 
@@ -211,17 +213,12 @@ static void draw_reset(void)
     for (int i = 0; i < 8; i++) {
         int ry = y + i * rh - scroll_px;
         if (ry + rh < HH || ry > H - FH) continue;
-        int color = C_NAVY2;
-        if (reset_ids[i] == R_GLOBAL) color = C_ORANGE;
-        if (reset_ids[i] == R_ALL || reset_ids[i] == R_PURGE) color = C_RED;
-        if (reset_ids[i] == R_RESTORE) color = C_GREEN;
-        if (reset_ids[i] == R_LIBRARY) color = C_TEAL;
-        if (reset_ids[i] == R_WIFI) color = C_BLUE;
         Rect r;
         r.x = M; r.y = ry; r.w = W - 2 * M; r.h = rh - BASE / 3;
-        FillArea(r.x, r.y, r.w, r.h, C_CARD2);
-        FillArea(r.x, r.y, BASE / 3 + 1, r.h, color);
-        SetFont(f_bold, color);
+        FillArea(r.x, r.y, r.w, r.h, C_BG);
+        DrawRect(r.x, r.y, r.w, r.h, C_RULE);
+        FillArea(r.x, r.y, BASE / 4 + 1, r.h, C_INK);
+        SetFont(f_bold, C_INK);
         char title[64];
         if (reset_ids[i] == R_RESTORE) {
             int cnt = count_backups();
@@ -279,10 +276,10 @@ static void draw_tasks(void)
             int ry = top + i * rh - scroll_px;
             if (ry + rh < top || ry > bottom) continue;
             AppRow *a = &apps[i];
-            int bg = a->active ? C_CARD : C_CARD2;
-            FillArea(M, ry + 2, W - 2 * M, rh - BASE / 2, bg);
-            int accent = a->iscur ? C_BLUE : (a->active ? C_GREEN : C_MUTED);
-            FillArea(M, ry + 2, BASE / 4 + 1, rh - BASE / 2, accent);
+            FillArea(M, ry + 2, W - 2 * M, rh - BASE / 2, C_BG);
+            DrawLine(M, ry + rh - 2, W - M, ry + rh - 2, C_RULE);
+            int accent = a->iscur ? C_INK : (a->active ? C_NAVY : C_RULE);
+            FillArea(M, ry + 2, BASE / 5 + 1, rh - BASE / 2, accent);
             char title[200];
             fit_text(title, sizeof(title), a->title[0] ? a->title : (a->app[0] ? a->app : "Application"), W - 2 * M - BASE * 4, f_bold);
             SetFont(f_bold, C_INK);
@@ -311,12 +308,12 @@ static void draw_tasks(void)
             int ry = top + i * rh - scroll_px;
             if (ry + rh < top || ry > bottom) continue;
             ProcRow *p = &procs[i];
-            int bg = (i % 2) ? C_CARD2 : C_CARD;
-            FillArea(M, ry, W - 2 * M, rh - 2, bg);
-            int accent = (p->uid == 0) ? C_ORANGE : C_NAVY2;
-            if (p->pid == getpid()) accent = C_BLUE;
-            if (p->state == 'Z') accent = C_RED;
-            FillArea(M, ry, BASE / 4 + 1, rh - 2, accent);
+            FillArea(M, ry, W - 2 * M, rh - 2, C_BG);
+            DrawLine(M, ry + rh - 2, W - M, ry + rh - 2, C_RULE);
+            int accent = (p->uid == 0) ? C_NAVY : C_RULE;
+            if (p->pid == getpid()) accent = C_INK;
+            if (p->state == 'Z') accent = C_INK;
+            FillArea(M, ry, BASE / 5 + 1, rh - 2, accent);
             char n[128];
             snprintf(n, sizeof(n), "%s", p->name[0] ? p->name : "?");
             fit_text(n, sizeof(n), n, W - 2 * M - BASE * 3, f_bold);
@@ -338,10 +335,11 @@ static void draw_tasks(void)
 
 static void draw_bar(const Rect *r, int value, int color)
 {
-    FillArea(r->x, r->y, r->w, r->h, C_CARD);
+    FillArea(r->x, r->y, r->w, r->h, C_BG);
+    DrawRect(r->x, r->y, r->w, r->h, C_RULE);
     int v = clamp_i(value, 0, 100);
     int fw = r->w * v / 100;
-    if (fw > 0) FillArea(r->x, r->y, fw, r->h, color);
+    if (fw > 0) FillArea(r->x, r->y, fw, r->h, C_INK);
     char pct[32];
     snprintf(pct, sizeof(pct), "%d %%", v);
     SetFont(f_small, v > 50 ? C_WHITE : C_INK);
@@ -439,22 +437,21 @@ static void draw_wifi(void)
     if (nd.speed > 0) snprintf(sp, sizeof(sp), "%d Ko/s", nd.speed);
     else snprintf(sp, sizeof(sp), "-");
     wifi_row(y, "Débit", sp, C_INK);
-    static const char *labels[5] = {
-        "Se connecter", "Se déconnecter", "Infos réseau", "Actualiser", "Paramètres système réseau"
+    static const char *labels[6] = {
+        "Se connecter", "Se déconnecter", "Infos réseau", "Réseaux connus", "Actualiser", "Réglages réseau"
     };
-    int colors[5] = { C_GREEN, C_RED, C_NAVY2, C_CARD2, C_NAVY2 };
-    int fgs[5] = { C_WHITE, C_WHITE, C_WHITE, C_INK, C_WHITE };
-    for (int i = 0; i < 5; i++) draw_button(&r_wifi_btn[i], labels[i], colors[i], fgs[i], f_bold);
+    int colors[6] = { C_NAVY, C_CARD, C_NAVY2, C_NAVY2, C_CARD, C_CARD };
+    for (int i = 0; i < 6; i++) draw_button(&r_wifi_btn[i], labels[i], colors[i], C_INK, f_bold);
 }
 
 void draw_busy(const char *title, const char *sub)
 {
     FillArea(0, 0, W, H, C_WHITE);
-    SetFont(f_title, C_NAVY);
+    SetFont(f_title, C_INK);
     DrawTextRect(M, H / 2 - BASE * 6, W - 2 * M, BASE * 5, title, ALIGN_CENTER | VALIGN_MIDDLE);
     SetFont(f_body, C_MUTED);
     DrawTextRect(M, H / 2 + BASE, W - 2 * M, BASE * 5, sub, ALIGN_CENTER | VALIGN_TOP);
-    FullUpdate();
+    PartialUpdate(0, 0, W, H);
 }
 
 void draw_screen(void)
@@ -470,6 +467,7 @@ void draw_screen(void)
         case SCR_RESET: draw_reset(); break;
         case SCR_LIGHT: draw_light(); break;
         case SCR_WIFI: draw_wifi(); break;
+        case SCR_NETS:
         case SCR_INFO:
         case SCR_LOG:
         case SCR_ABOUT:

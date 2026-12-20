@@ -10,6 +10,9 @@ int confirm_dialog(const char *title, const char *text, const char *ok_label)
     return DialogSynchro(ICON_QUESTION | DEF_BUTTON1, title, text, "Annuler", ok_label, NULL) == 2;
 }
 
+static char cache_dirs[48][PATH_MAX];
+static char reset_paths[MAX_PATHS][PATH_MAX];
+
 void do_reboot(void)
 {
     log_line("Redémarrage demandé");
@@ -17,12 +20,17 @@ void do_reboot(void)
     sync();
     long r = iv_ipc_request(MSG_REBOOT, 1, NULL, 0, 0);
     log_line("iv_ipc_request(MSG_REBOOT) = %ld", r);
-    sleep(2);
-    system("reboot >/dev/null 2>&1");
-    sleep(1);
+    if (r == MSG_OK) {
+        log_line("Redémarrage accepté par le système");
+        sleep(10);
+        log_line("Redémarrage toujours en attente");
+        screen = SCR_HOME;
+        go_home();
+        return;
+    }
     log_line("Échec du redémarrage (IPC=%ld)", r);
     char msg[256];
-    snprintf(msg, sizeof(msg), "Le redémarrage n'a pas abouti (code IPC : %ld).\n\nUtilisez le bouton d'alimentation ou redémarrez depuis les réglages système.", r);
+    snprintf(msg, sizeof(msg), "Le système a refusé la demande de redémarrage (code IPC : %ld).\n\nUtilisez le bouton d'alimentation ou redémarrez depuis les réglages système.", r);
     DialogSynchro(ICON_ERROR | DEF_BUTTON1, "Redémarrage", msg, "OK", NULL, NULL);
     screen = SCR_HOME;
     go_home();
@@ -34,16 +42,15 @@ void do_poweroff(void)
     draw_busy("Extinction en cours...", "L'appareil va s'éteindre.");
     sync();
     PowerOff();
-    sleep(1);
-    log_line("PowerOff() est revenu sans éteindre l'appareil");
-    DialogSynchro(ICON_ERROR | DEF_BUTTON1, "Extinction", "La mise hors tension n'a pas abouti.\n\nUtilisez le bouton d'alimentation de l'appareil.", "OK", NULL, NULL);
+    sleep(3);
+    log_line("Extinction toujours en attente");
     screen = SCR_HOME;
     go_home();
 }
 
 void act_clear_cache(void)
 {
-    char dirs[48][PATH_MAX];
+    char (*dirs)[PATH_MAX] = cache_dirs;
     int nd = collect_cache_dirs(dirs, 48);
     ShowHourglass();
     long long size = 0;
@@ -56,16 +63,21 @@ void act_clear_cache(void)
         refresh_current();
         return;
     }
-    snprintf(msg, sizeof(msg), "Cache et fichiers temporaires\n\nTaille détectée : %s\n%d dossier(s) concerné(s).\n\nLe contenu de ces dossiers sera supprimé définitivement. Les réglages, les livres et les documents ne sont pas touchés.\n\nVoulez-vous continuer ?", sz, nd);
+    snprintf(msg, sizeof(msg), "Caches applicatifs et caches système\n\nTaille détectée : %s\n%d dossier(s) concerné(s).\n\nSeul le contenu de ces dossiers de cache est supprimé. Les réglages, les livres, les documents et les fichiers temporaires actifs de la liseuse sont conservés. Les caches seront reconstruits si nécessaire.\n\nVoulez-vous continuer ?", sz, nd);
     if (!confirm_dialog("Vider les caches", msg, "Vider")) {
         refresh_current();
         return;
     }
-    draw_busy("Vidage du cache...", "Suppression des fichiers temporaires.");
+    draw_busy("Vidage du cache...", "Suppression des fichiers de cache.");
     ShowHourglass();
+    sync();
     long long freed = 0;
     int errs = 0;
-    for (int i = 0; i < nd; i++) freed += dir_delete_contents(dirs[i], &errs);
+    for (int i = 0; i < nd; i++) {
+        log_line("Nettoyage du cache : %s", dirs[i]);
+        freed += dir_delete_contents(dirs[i], &errs);
+    }
+    sync();
     HideHourglass();
     char fz[64];
     fmt_bytes(freed, fz, sizeof(fz));
@@ -79,7 +91,7 @@ void act_clear_cache(void)
 
 void perform_reset(int id)
 {
-    char paths[MAX_PATHS][PATH_MAX];
+    char (*paths)[PATH_MAX] = reset_paths;
     int n = 0;
     collect_reset_paths(id, paths, &n);
     if (n == 0) {
@@ -287,9 +299,8 @@ void act_screenshot(void)
 
 void act_refresh(void)
 {
-    FullUpdate();
+    refresh_full();
     Message(ICON_INFORMATION, "Écran", "Écran rafraîchi.", 900);
-    refresh_current();
 }
 
 void wifi_connect_action(void)

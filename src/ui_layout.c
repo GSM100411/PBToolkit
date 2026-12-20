@@ -7,7 +7,7 @@ Rect r_hb, r_tab_apps, r_tab_procs;
 Rect l_bright_bar, l_bright_presets[5], l_bright_adj[4], l_toggle;
 Rect l_warm_bar, l_warm_presets[5], l_warm_adj[4], l_sys_btn;
 int light_supported = 0, light_has_warm = 0;
-Rect r_wifi_btn[5];
+Rect r_wifi_btn[6];
 int wifi_info_y = 0, wifi_row_h = 0;
 
 void recompute_layout(void)
@@ -28,7 +28,7 @@ void recompute_layout(void)
     home_gap = BASE / 2;
     int bottom = H - FH;
     home_grid_top = status_y + status_h + BASE / 2;
-    home_cols = (W > H) ? 2 : 1;
+    home_cols = 2;
     home_rows = (12 + home_cols - 1) / home_cols;
     int avail = bottom - home_grid_top - BASE / 2;
     home_row_h = avail / home_rows;
@@ -62,9 +62,15 @@ void init_fonts(void)
 
 void draw_button(const Rect *r, const char *label, int bg, int fg, const ifont *font)
 {
-    FillArea(r->x, r->y, r->w, r->h, bg);
-    SetFont(font, fg);
-    DrawTextRect(r->x, r->y, r->w, r->h, label, ALIGN_CENTER | VALIGN_MIDDLE);
+    int accent = (bg == C_NAVY || bg == C_NAVY2 || bg == C_GREEN || bg == C_BLUE ||
+                  bg == C_RED || bg == C_ORANGE || bg == C_TEAL || bg == C_PURPLE);
+    FillArea(r->x, r->y, r->w, r->h, C_BG);
+    DrawRect(r->x, r->y, r->w, r->h, accent ? C_INK : C_RULE);
+    int sw = BASE / 6;
+    if (sw < 3) sw = 3;
+    if (accent) FillArea(r->x, r->y, sw, r->h, C_INK);
+    SetFont(font, C_INK);
+    DrawTextRect(r->x + sw / 2, r->y, r->w - sw / 2, r->h, label, ALIGN_CENTER | VALIGN_MIDDLE);
 }
 
 int tasks_tab_h(void) { return BASE * 2 + BASE / 2; }
@@ -90,13 +96,14 @@ void wifi_layout(void)
     int gap = BASE / 2;
     int bh = BASE * 2 + BASE / 3;
     int bw = (W - 2 * M - gap) / 2;
-    r_wifi_btn[0].x = M; r_wifi_btn[0].y = btn_y; r_wifi_btn[0].w = bw; r_wifi_btn[0].h = bh;
-    r_wifi_btn[1].x = M + bw + gap; r_wifi_btn[1].y = btn_y; r_wifi_btn[1].w = bw; r_wifi_btn[1].h = bh;
-    int y2 = btn_y + bh + gap;
-    r_wifi_btn[2].x = M; r_wifi_btn[2].y = y2; r_wifi_btn[2].w = bw; r_wifi_btn[2].h = bh;
-    r_wifi_btn[3].x = M + bw + gap; r_wifi_btn[3].y = y2; r_wifi_btn[3].w = bw; r_wifi_btn[3].h = bh;
-    int y3 = y2 + bh + gap;
-    r_wifi_btn[4].x = M; r_wifi_btn[4].y = y3; r_wifi_btn[4].w = W - 2 * M; r_wifi_btn[4].h = bh;
+    for (int i = 0; i < 6; i++) {
+        int row = i / 2;
+        int col = i % 2;
+        r_wifi_btn[i].x = M + col * (bw + gap);
+        r_wifi_btn[i].y = btn_y + row * (bh + gap);
+        r_wifi_btn[i].w = bw;
+        r_wifi_btn[i].h = bh;
+    }
 }
 
 void light_layout(void)

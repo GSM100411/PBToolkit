@@ -1,4 +1,4 @@
-# Boîte à outils PocketBook
+# Boîte à outils PocketBook - version 1.1
 
 Application native InkView pour liseuses PocketBook récentes, conçue et testée pour l'InkPad Color 3 (modèle 743K3, plateforme B300, firmware 6.8+).
 
@@ -19,13 +19,14 @@ L'application s'exécute avec les droits de l'utilisateur `reader` et ne nécess
 ## Fonctions
 
 - **Tâches et processus** : applications ouvertes, mémoire résidente, temps processeur, activation, fermeture, liste des processus et envoi des signaux TERM ou KILL.
-- **Vider les caches** : suppression du contenu des dossiers de cache et temporaires système et applicatifs, sans toucher aux réglages ni aux livres.
+- **Vider les caches** : suppression du contenu des dossiers de cache système et applicatifs uniquement. Les fichiers temporaires actifs de la liseuse, les réglages, les livres et les documents sont conservés.
 - **Réinitialiser** : réglages de lecture, bibliothèque, réseaux Wi-Fi, écran d'accueil, interface globale (`global.cfg`), ou toutes les catégories. Chaque opération sauvegarde d'abord les fichiers concernés.
 - **Restaurer une sauvegarde** : remet en place la dernière sauvegarde non restaurée. Les fichiers remplacés sont conservés dans le dossier `replaced` de la sauvegarde.
 - **Purger les sauvegardes** : supprime définitivement l'historique des sauvegardes.
 - **Éclairage** : luminosité, lumière chaude, activation/désactivation, préréglages et ouverture des réglages système.
-- **Wi-Fi et réseau** : état détaillé (SSID, interface, IP, masque, passerelle, DNS, MAC, signal, débit), connexion, déconnexion et accès aux informations système.
-- **Informations système** : modèle, firmware, noyau, batterie, éclairage, mémoire, stockage, carte SD, réseau et système.
+- **Wi-Fi et réseau** : état détaillé (SSID, interface, IP, masque, passerelle, DNS, MAC, signal, débit), connexion, déconnexion, accès aux informations système et écran **Réseaux connus** affichant les profils mémorisés et leurs mots de passe déchiffrés sur l'appareil.
+- **Interface e-ink légère** : fond clair, contraste élevé, faibles aplats, rafraîchissements partiels et rafraîchissement complet périodique.
+- **Informations système** : modèle, firmware, noyau, batterie, éclairage, mémoire, stockage, carte SD, réseau, système et durée de fonctionnement exacte (jours, heures, minutes, secondes).
 - **Capture d'écran**, **rafraîchissement complet de l'écran**, **journal horodaté**, **redémarrage**, **extinction** et **à propos**.
 
 ## Sauvegardes et journal
@@ -42,7 +43,8 @@ Avant chaque réinitialisation, les fichiers concernés sont déplacés dans une
 - Les catégories de réinitialisation reposent sur des chemins connus des firmwares 6.x. Si aucun fichier n'est trouvé, l'application le signale sans rien modifier.
 - Après une réinitialisation ou une restauration, redémarrez l'appareil pour appliquer les changements.
 - Les signaux KILL sont immédiats et peuvent faire perdre des données non enregistrées dans le processus ciblé.
-- Le redémarrage et l'extinction utilisent les API système InkView (`iv_ipc_request` et `PowerOff`). En cas d'échec, un message indique d'utiliser le bouton d'alimentation.
+- Le redémarrage et l'extinction utilisent les API système InkView (`iv_ipc_request` et `PowerOff`). Le code de succès IPC (`MSG_OK`) est traité comme une demande acceptée, sans faux message d'échec ; en cas de refus, un message l'indique.
+- L'écran « Réseaux connus » déchiffre les mots de passe Wi-Fi de l'appareil courant : il est sensible, ne le partagez pas.
 
 ## Compilation
 

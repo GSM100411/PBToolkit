@@ -85,9 +85,12 @@ void build_info(void)
     content_line(&content, "Tâches ouvertes : %d", ntasks);
     double up = 0;
     char ubuf[128];
-    if (read_file("/proc/uptime", ubuf, sizeof(ubuf)) > 0) sscanf(ubuf, "%lf", &up);
-    fmt_duration((long)up, b1, sizeof(b1));
-    content_line(&content, "Temps de fonctionnement : %s", b1);
+    if (read_file("/proc/uptime", ubuf, sizeof(ubuf)) > 0 && sscanf(ubuf, "%lf", &up) == 1) {
+        fmt_duration((long)(up + 0.5), b1, sizeof(b1));
+        content_line(&content, "Temps de fonctionnement : %s", b1);
+    } else {
+        content_line(&content, "Temps de fonctionnement : indisponible");
+    }
     time_t now = time(NULL);
     struct tm tm;
     localtime_r(&now, &tm);
@@ -104,16 +107,16 @@ void build_about(void)
     content_add(&content, "\n", 0);
     content_add(&content, "FONCTIONS", 1);
     content_add(&content, "- Gestionnaire de tâches avancé : applications ouvertes, mémoire, activation, fermeture et processus système avec signaux TERM/KILL.", 0);
-    content_add(&content, "- Vidage des caches et fichiers temporaires avec calcul de l'espace libéré.", 0);
+    content_add(&content, "- Vidage sûr des caches applicatifs et système, sans toucher aux fichiers temporaires actifs, aux réglages ni aux livres.", 0);
     content_add(&content, "- Réinitialisations ciblées : réglages de lecture, bibliothèque, Wi-Fi, écran d'accueil et interface globale.", 0);
     content_add(&content, "- Éclairage : luminosité et lumière chaude, activation et désactivation.", 0);
-    content_add(&content, "- Wi-Fi : état, adresse IP, passerelle, DNS, MAC et signal.", 0);
-    content_add(&content, "- Informations système, capture d'écran, rafraîchissement complet de l'écran, journal des actions.", 0);
+    content_add(&content, "- Wi-Fi : état, adresse IP, passerelle, DNS, MAC, signal et détail des réseaux connus avec leurs mots de passe enregistrés.", 0);
+    content_add(&content, "- Informations système détaillées (dont la durée exacte de fonctionnement en jours, heures, minutes et secondes), capture d'écran, rafraîchissement complet de l'écran et journal des actions.", 0);
     content_add(&content, "\n", 0);
     content_add(&content, "SAUVEGARDES ET SÉCURITÉ", 1);
     content_add(&content, "Avant chaque réinitialisation, les fichiers concernés sont déplacés dans une sauvegarde située dans :", 0);
     content_add(&content, BACKUP_DIR, 0);
-    content_add(&content, "Chaque sauvegarde contient un manifeste et peut être restaurée depuis l'écran « Réglages ». Les fichiers remplacés lors d'une restauration sont conservés dans le dossier « replaced ».", 0);
+    content_add(&content, "Chaque sauvegarde contient un manifeste et peut être restaurée depuis l'écran « Réinitialiser ». Les fichiers remplacés lors d'une restauration sont conservés dans le dossier « replaced ».", 0);
     content_add(&content, "Aucun livre, document ou dossier personnel n'est supprimé par les réinitialisations ciblées. La réinitialisation de l'interface globale (global.cfg) peut remettre la langue, le thème, le clavier et l'apparence aux valeurs par défaut.", 0);
     content_add(&content, "\n", 0);
     content_add(&content, "UTILISATION", 1);
@@ -122,12 +125,13 @@ void build_about(void)
     content_add(&content, "- Le bouton « < Retour » ou le bouton Retour de l'appareil revient à l'écran d'accueil. Appuyez à nouveau dessus depuis l'accueil pour quitter l'application.", 0);
     content_add(&content, "- Dans le gestionnaire de tâches, touchez une application pour l'activer ou la fermer ; touchez un processus pour lui envoyer un signal.", 0);
     content_add(&content, "- Sur l'écran Éclairage, les boutons -10, -1, +1 et +10 ajustent la valeur ; les boutons 0 à 100 sont des préréglages. Vous pouvez aussi toucher la barre de réglage.", 0);
+    content_add(&content, "- Sur l'écran Wi-Fi et réseau, le bouton « Réseaux connus » affiche les profils enregistrés et déchiffre leurs mots de passe pour cet appareil. Ne partagez pas cet écran.", 0);
     content_add(&content, "- Après une réinitialisation ou une restauration, redémarrez l'appareil pour appliquer les changements.", 0);
     content_add(&content, "\n", 0);
     content_add(&content, "LIMITES ET PRÉCAUTIONS", 1);
     content_add(&content, "L'application s'exécute avec les droits de l'utilisateur « reader » : elle ne modifie pas les fichiers système protégés et ne nécessite aucun accès root. Le redémarrage et l'extinction passent par les API système InkView.", 0);
     content_add(&content, "Certaines catégories de réinitialisation reposent sur des chemins de fichiers connus des firmwares 6.x. Si une catégorie ne trouve aucun fichier, elle le signale sans rien modifier. Vérifiez toujours le contenu de la sauvegarde avant de purger les sauvegardes.", 0);
-    content_add(&content, "Les captures d'écran sont enregistrées par le système dans le dossier « screens » du stockage interne.", 0);
+    content_add(&content, "Les captures d'écran sont enregistrées par le système dans le dossier « screens » du stockage interne. L'interface privilégie un rendu e-ink clair, à fort contraste et à faible encrage, avec des rafraîchissements partiels et un rafraîchissement complet périodique pour limiter le marquage.", 0);
     content_add(&content, "\n", 0);
     content_add(&content, "JOURNAL", 1);
     content_add(&content, "Toutes les actions importantes (réinitialisations, cache, tâches, signaux, Wi-Fi, redémarrage) sont horodatées dans :", 0);
