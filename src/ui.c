@@ -21,6 +21,17 @@ int max_scroll(void)
         int h = top + 8 * reset_row_h() - bottom;
         return h > 0 ? h : 0;
     }
+    if (screen == SCR_BATTERY) {
+        battery_layout();
+        int top = bat_content_top;
+        int h = top + content.height + BASE - bottom;
+        return h > 0 ? h : 0;
+    }
+    if (screen == SCR_TERM) {
+        terminal_layout();
+        int h = term_content.height - (term_out_bottom - term_out_top);
+        return h > 0 ? h : 0;
+    }
     if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) {
         int top = HH + BASE / 2;
         int h = top + content.height + BASE - bottom;
@@ -48,6 +59,12 @@ void prepare_screen(void)
         build_known_nets();
     } else if (screen == SCR_INFO) {
         build_info();
+    } else if (screen == SCR_BATTERY) {
+        build_battery();
+        battery_layout();
+    } else if (screen == SCR_TERM) {
+        terminal_init();
+        terminal_layout();
     } else if (screen == SCR_LOG) {
         build_log();
     } else if (screen == SCR_ABOUT) {
@@ -119,7 +136,7 @@ void go_screen(int s)
     display_update(0);
 }
 
-static void scroll_by(int dy)
+void scroll_by(int dy)
 {
     int old = scroll_px;
     scroll_px += dy;
@@ -133,6 +150,12 @@ static void scroll_by(int dy)
         } else if (screen == SCR_RESET) {
             y = HH + BASE / 2;
             h = H - FH - y;
+        } else if (screen == SCR_BATTERY) {
+            y = bat_content_top;
+            h = H - FH - y;
+        } else if (screen == SCR_TERM) {
+            y = term_out_top;
+            h = term_out_bottom - term_out_top;
         } else if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) {
             y = HH + BASE / 2;
             h = H - FH - y;
@@ -141,7 +164,7 @@ static void scroll_by(int dy)
     }
 }
 
-static void scroll_page(int dir)
+void scroll_page(int dir)
 {
     int step = (H - FH - HH - BASE * 4);
     if (step < BASE * 6) step = BASE * 6;
@@ -169,6 +192,8 @@ static void home_action(int act)
             else { screen = SCR_HOME; refresh_current(); }
             break;
         case ACT_ABOUT: go_screen(SCR_ABOUT); break;
+        case ACT_BATTERY: go_screen(SCR_BATTERY); break;
+        case ACT_TERM: go_screen(SCR_TERM); break;
         default: break;
     }
 }
@@ -451,7 +476,7 @@ static int home_defs_act(int i);
 
 static void handle_home_tap(int x, int y)
 {
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < HOME_ITEMS; i++) {
         int row = i / home_cols;
         int col = i % home_cols;
         Rect r;
@@ -468,8 +493,8 @@ static void handle_home_tap(int x, int y)
 
 static int home_defs_act(int i)
 {
-    static const int acts[12] = { ACT_TASKS, ACT_CACHE, ACT_RESET, ACT_LIGHT, ACT_WIFI, ACT_INFO, ACT_SHOT, ACT_REFRESH, ACT_LOG, ACT_REBOOT, ACT_OFF, ACT_ABOUT };
-    if (i < 0 || i >= 12) return 0;
+    static const int acts[HOME_ITEMS] = { ACT_TASKS, ACT_CACHE, ACT_RESET, ACT_LIGHT, ACT_WIFI, ACT_INFO, ACT_BATTERY, ACT_TERM, ACT_SHOT, ACT_REFRESH, ACT_LOG, ACT_REBOOT, ACT_OFF, ACT_ABOUT };
+    if (i < 0 || i >= HOME_ITEMS) return 0;
     return acts[i];
 }
 
@@ -493,6 +518,12 @@ void handle_tap(int x, int y)
         case SCR_WIFI:
             handle_wifi_tap(x, y);
             break;
+        case SCR_BATTERY:
+            battery_handle_tap(x, y);
+            break;
+        case SCR_TERM:
+            terminal_handle_tap(x, y);
+            break;
         case SCR_NETS:
         case SCR_INFO:
         case SCR_LOG:
@@ -513,6 +544,10 @@ int handle_key(int key)
             return 1;
         }
         CloseApp();
+        return 1;
+    }
+    if (screen == SCR_TERM && key == IV_KEY_OK) {
+        terminal_enter();
         return 1;
     }
     if (key == IV_KEY_UP || key == IV_KEY_PREV || key == IV_KEY_PREV2) {
@@ -548,6 +583,10 @@ static int main_handler(int type, int par1, int par2)
         case EVT_INIT:
             recompute_layout();
             init_fonts();
+            battery_load_settings();
+            battery_scan_limit();
+            battery_start_monitor();
+            terminal_init();
             screen = SCR_HOME;
             scroll_px = 0;
             break;
@@ -592,13 +631,15 @@ static int main_handler(int type, int par1, int par2)
             partial_count = 0;
             return 1;
         case EVT_FOREGROUND:
-            if (screen == SCR_WIFI || screen == SCR_HOME || screen == SCR_NETS) {
-                if (screen == SCR_NETS) prepare_screen();
+            if (screen == SCR_WIFI || screen == SCR_HOME || screen == SCR_NETS ||
+                screen == SCR_BATTERY || screen == SCR_TERM) {
+                prepare_screen();
                 draw_screen();
                 display_update(0);
             }
             return 1;
         case EVT_EXIT:
+            ClearTimer(battery_timer_tick);
             close_fonts();
             break;
         default:

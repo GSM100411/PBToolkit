@@ -25,7 +25,19 @@ void build_info(void)
     content_line(&content, "Orientation : %s", orient);
     content_add(&content, "\n", 0);
     content_add(&content, "ALIMENTATION", 1);
-    content_line(&content, "Batterie : %d %% (%s)", GetBatteryPower(), IsCharging() ? "en charge" : "sur batterie");
+    BatteryInfo bi;
+    int brc = battery_read_info(&bi);
+    int bpct = (brc == 0) ? bi.capacity : GetBatteryPower();
+    if (bpct < 0) bpct = 0;
+    content_line(&content, "Batterie : %d %% (%s)", bpct, IsCharging() ? "en charge" : "sur batterie");
+    if (brc == 0) {
+        content_line(&content, "État batterie : %s", battery_status_label(bi.status));
+        if (bi.health[0]) content_line(&content, "Santé : %s - technologie : %s", bi.health, bi.technology[0] ? bi.technology : "inconnue");
+        if (bi.has_voltage) content_line(&content, "Tension : %ld,%02ld V", bi.voltage_uv / 1000000, ((bi.voltage_uv < 0 ? -bi.voltage_uv : bi.voltage_uv) % 1000000) / 10000);
+        if (bi.has_temp) content_line(&content, "Température : %ld,%ld °C", bi.temp_dc / 10, (bi.temp_dc < 0 ? -bi.temp_dc : bi.temp_dc) % 10);
+    }
+    if (bat_limit_pct >= 100) content_line(&content, "Limite de charge : désactivée");
+    else content_line(&content, "Limite de charge : %d %% (%s)", bat_limit_pct, bat_limit_hardware ? "appliquée par le matériel" : "alerte logicielle");
     int fl = GetFrontlightState();
     if (fl != INT_MIN) {
         if (GetFrontlightColor() >= 0) {
@@ -107,10 +119,12 @@ void build_about(void)
     content_add(&content, "\n", 0);
     content_add(&content, "FONCTIONS", 1);
     content_add(&content, "- Gestionnaire de tâches avancé : applications ouvertes, mémoire, activation, fermeture et processus système avec signaux TERM/KILL.", 0);
-    content_add(&content, "- Vidage sûr des caches applicatifs et système, sans toucher aux fichiers temporaires actifs, aux réglages ni aux livres.", 0);
+    content_add(&content, "- Vidage sûr des caches applicatifs et des lecteurs, sans supprimer les métadonnées Legimi, l'état de lecture, les réglages ni les livres.", 0);
     content_add(&content, "- Réinitialisations ciblées : réglages de lecture, bibliothèque, Wi-Fi, écran d'accueil et interface globale.", 0);
     content_add(&content, "- Éclairage : luminosité et lumière chaude, activation et désactivation.", 0);
-    content_add(&content, "- Wi-Fi : état, adresse IP, passerelle, DNS, MAC, signal et détail des réseaux connus avec leurs mots de passe enregistrés.", 0);
+    content_add(&content, "- Wi-Fi : état, adresse IP, passerelle, DNS, MAC, signal et détail des réseaux connus via le gestionnaire réseau et le fichier de configuration.", 0);
+    content_add(&content, "- Batterie : niveau, santé, tension, courant, température, charge et énergie, avec limite de charge réglable. Si le contrôleur n'expose pas de seuil modifiable, une alerte logicielle prévient lorsque la limite est atteinte.", 0);
+    content_add(&content, "- Terminal intégré : saisie de commandes avec le clavier tactile, sortie stdout/stderr, dossier courant conservé, délai maximal de 10 secondes par commande.", 0);
     content_add(&content, "- Informations système détaillées (dont la durée exacte de fonctionnement en jours, heures, minutes et secondes), capture d'écran, rafraîchissement complet de l'écran et journal des actions.", 0);
     content_add(&content, "\n", 0);
     content_add(&content, "SAUVEGARDES ET SÉCURITÉ", 1);
@@ -126,6 +140,8 @@ void build_about(void)
     content_add(&content, "- Dans le gestionnaire de tâches, touchez une application pour l'activer ou la fermer ; touchez un processus pour lui envoyer un signal.", 0);
     content_add(&content, "- Sur l'écran Éclairage, les boutons -10, -1, +1 et +10 ajustent la valeur ; les boutons 0 à 100 sont des préréglages. Vous pouvez aussi toucher la barre de réglage.", 0);
     content_add(&content, "- Sur l'écran Wi-Fi et réseau, le bouton « Réseaux connus » affiche les profils enregistrés et déchiffre leurs mots de passe pour cet appareil. Ne partagez pas cet écran.", 0);
+    content_add(&content, "- Sur l'écran Batterie, touchez un préréglage (60 à 100 %) ou les boutons -5/+5 pour régler la limite de charge.", 0);
+    content_add(&content, "- Sur l'écran Terminal, touchez la barre de commande ou appuyez sur OK. « Relancer » répète la dernière commande et « Effacer » vide la sortie.", 0);
     content_add(&content, "- Après une réinitialisation ou une restauration, redémarrez l'appareil pour appliquer les changements.", 0);
     content_add(&content, "\n", 0);
     content_add(&content, "LIMITES ET PRÉCAUTIONS", 1);

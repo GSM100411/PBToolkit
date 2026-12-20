@@ -10,7 +10,7 @@ int confirm_dialog(const char *title, const char *text, const char *ok_label)
     return DialogSynchro(ICON_QUESTION | DEF_BUTTON1, title, text, "Annuler", ok_label, NULL) == 2;
 }
 
-static char cache_dirs[48][PATH_MAX];
+static char cache_dirs[64][PATH_MAX];
 static char reset_paths[MAX_PATHS][PATH_MAX];
 
 void do_reboot(void)
@@ -51,7 +51,7 @@ void do_poweroff(void)
 void act_clear_cache(void)
 {
     char (*dirs)[PATH_MAX] = cache_dirs;
-    int nd = collect_cache_dirs(dirs, 48);
+    int nd = collect_cache_dirs(dirs, 64);
     ShowHourglass();
     long long size = 0;
     for (int i = 0; i < nd; i++) size += dir_size(dirs[i]);
@@ -63,7 +63,7 @@ void act_clear_cache(void)
         refresh_current();
         return;
     }
-    snprintf(msg, sizeof(msg), "Caches applicatifs et caches système\n\nTaille détectée : %s\n%d dossier(s) concerné(s).\n\nSeul le contenu de ces dossiers de cache est supprimé. Les réglages, les livres, les documents et les fichiers temporaires actifs de la liseuse sont conservés. Les caches seront reconstruits si nécessaire.\n\nVoulez-vous continuer ?", sz, nd);
+    snprintf(msg, sizeof(msg), "Caches applicatifs et caches des lecteurs\n\nTaille détectée : %s\n%d dossier(s) concerné(s).\n\nSeuls des dossiers de cache explicitement reconnus sont vidés (Adobe, FBReader, CoolReader, DjVu, caches applicatifs). Le dossier système complet, les métadonnées Legimi, l'état de lecture, les réglages, les livres et les documents sont conservés.\n\nVoulez-vous continuer ?", sz, nd);
     if (!confirm_dialog("Vider les caches", msg, "Vider")) {
         refresh_current();
         return;

@@ -2,6 +2,8 @@
 
 KnownNet known_nets[MAX_KNOWN_NETS];
 int known_count = 0;
+static char known_source[200];
+static char known_diag[240];
 
 static void cfg_trim_left(char **ps)
 {
@@ -159,17 +161,42 @@ static void decode_config(const char *path)
     CloseConfigNoSave(cfg);
 }
 
+static int try_config_path(const char *path, const char *label)
+{
+    if (parse_config_file(path) != 0 || known_count == 0) return 0;
+    copy_str(known_source, sizeof(known_source), label);
+    return 1;
+}
+
 void scan_known_nets(void)
 {
     memset(known_nets, 0, sizeof(known_nets));
     known_count = 0;
-    const char *path = NETWORKCONFIGFILE;
-    if (parse_config_file(path) != 0) {
+    known_source[0] = 0;
+    known_diag[0] = 0;
+    const char *path = NULL;
+    mkdir_p(APP_DATA);
+    int mgr = NetMgrStatus();
+    if (mgr <= 0) mgr = NetMgr(1);
+    unlink(KNOWN_NETS_EXPORT);
+    int rc = GetNetList(KNOWN_NETS_EXPORT);
+    if (rc == NET_OK && try_config_path(KNOWN_NETS_EXPORT, "export du gestionnaire réseau (GetNetList)")) {
+        path = KNOWN_NETS_EXPORT;
+    } else if (try_config_path(NETWORKCONFIGFILE, "fichier de configuration réseau")) {
+        path = NETWORKCONFIGFILE;
+    } else if (try_config_path(NETWORKCONFIGFILE ".back", "sauvegarde de la configuration réseau")) {
         path = NETWORKCONFIGFILE ".back";
-        if (parse_config_file(path) != 0) return;
     }
-    if (known_count > 1) qsort(known_nets, (size_t)known_count, sizeof(KnownNet), sort_known);
-    decode_config(path);
+    if (path) {
+        if (known_count > 1) qsort(known_nets, (size_t)known_count, sizeof(KnownNet), sort_known);
+        decode_config(path);
+        snprintf(known_diag, sizeof(known_diag), "Source : %s | GetNetList=%d | gestionnaire=%d", path, rc, mgr);
+    } else {
+        snprintf(known_diag, sizeof(known_diag), "GetNetList=%d, gestionnaire=%d, %s %s", rc, mgr,
+                 NETWORKCONFIGFILE, path_exists(NETWORKCONFIGFILE) ? "présent mais sans profil wifi.N.* lisible" : "absent");
+    }
+    unlink(KNOWN_NETS_EXPORT);
+    log_line("Réseaux connus : %d trouvé(s). %s", known_count, known_diag);
 }
 
 static const char *field_label(const char *name, char *buf, size_t n)
@@ -202,10 +229,13 @@ void build_known_nets(void)
     scan_known_nets();
     content_begin(&content, 0, BASE * 3 / 2);
     content_add(&content, "RÉSEAUX WI-FI CONNUS", 1);
-    content_line(&content, "Fichier : %s", NETWORKCONFIGFILE);
+    if (known_source[0]) content_line(&content, "Source : %s", known_source);
+    else content_line(&content, "Configuration : %s", NETWORKCONFIGFILE);
     content_add(&content, "Les mots de passe sont déchiffrés uniquement pour cet appareil. Ne partagez pas cet écran.", 0);
     if (known_count == 0) {
-        content_add(&content, "\nAucun réseau Wi-Fi connu n'a été trouvé dans la configuration.", 0);
+        content_add(&content, "\nAucun réseau Wi-Fi connu n'a été trouvé.", 0);
+        content_line(&content, "Diagnostic : %s", known_diag);
+        content_add(&content, "\nAstuce : activez le Wi-Fi, connectez-vous une fois à un réseau, puis rouvrez cet écran. L'application interroge d'abord le gestionnaire réseau du système, puis le fichier network.cfg.", 0);
         return;
     }
     content_line(&content, "%d réseau(x) mémorisé(s).", known_count);

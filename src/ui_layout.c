@@ -1,6 +1,6 @@
 #include "app.h"
 
-ifont *f_title, *f_h1, *f_big, *f_body, *f_bold, *f_small, *f_tiny;
+ifont *f_title, *f_h1, *f_big, *f_body, *f_bold, *f_small, *f_tiny, *f_mono;
 int W, H, BASE, M, HH, FH, ROW_H, BACK_W, HB_W;
 int home_row_h, home_cols, home_rows, home_grid_top, home_gap, home_item_w, status_y, status_h;
 Rect r_hb, r_tab_apps, r_tab_procs;
@@ -29,7 +29,7 @@ void recompute_layout(void)
     int bottom = H - FH;
     home_grid_top = status_y + status_h + BASE / 2;
     home_cols = 2;
-    home_rows = (12 + home_cols - 1) / home_cols;
+    home_rows = (HOME_ITEMS + home_cols - 1) / home_cols;
     int avail = bottom - home_grid_top - BASE / 2;
     home_row_h = avail / home_rows;
     if (home_row_h > BASE * 5) home_row_h = BASE * 5;
@@ -46,6 +46,7 @@ void close_fonts(void)
     if (f_bold) { CloseFont(f_bold); f_bold = NULL; }
     if (f_small) { CloseFont(f_small); f_small = NULL; }
     if (f_tiny) { CloseFont(f_tiny); f_tiny = NULL; }
+    if (f_mono) { CloseFont(f_mono); f_mono = NULL; }
 }
 
 void init_fonts(void)
@@ -58,6 +59,7 @@ void init_fonts(void)
     f_bold = OpenFont(DEFAULTFONTB, BASE, 1);
     f_small = OpenFont(DEFAULTFONT, BASE * 4 / 5, 1);
     f_tiny = OpenFont(DEFAULTFONT, BASE * 7 / 10, 1);
+    f_mono = OpenFont(DEFAULTFONTM, BASE * 4 / 5, 1);
 }
 
 void draw_button(const Rect *r, const char *label, int bg, int fg, const ifont *font)

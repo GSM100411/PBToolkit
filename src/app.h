@@ -21,12 +21,14 @@
 #include "inkview.h"
 
 #define APP_TITLE "Boîte à outils"
-#define APP_VERSION "1.1"
+#define APP_VERSION "1.2"
 #define SYSDIR "/mnt/ext1/system"
 #define CONFIGDIR SYSDIR "/config"
 #define APP_DATA SYSDIR "/pbtoolkit"
 #define BACKUP_DIR APP_DATA "/backups"
 #define LOG_FILE APP_DATA "/pbtoolkit.log"
+#define SETTINGS_FILE APP_DATA "/settings.cfg"
+#define KNOWN_NETS_EXPORT APP_DATA "/known_nets.cfg"
 #define MAX_PATHS 128
 #define MAX_APPS 64
 #define MAX_PROCS 300
@@ -36,6 +38,8 @@
 #define NET_FIELDS_MAX 20
 #define NET_FIELD_NAME 48
 #define NET_FIELD_VALUE 256
+#define HOME_ITEMS 14
+#define TERM_LINE_LEN 150
 
 #define C_BG 0xFFFFFF
 #define C_INK 0x111111
@@ -63,7 +67,9 @@ enum {
     SCR_NETS,
     SCR_INFO,
     SCR_LOG,
-    SCR_ABOUT
+    SCR_ABOUT,
+    SCR_BATTERY,
+    SCR_TERM
 };
 
 enum {
@@ -78,7 +84,9 @@ enum {
     ACT_LOG,
     ACT_REBOOT,
     ACT_OFF,
-    ACT_ABOUT
+    ACT_ABOUT,
+    ACT_BATTERY,
+    ACT_TERM
 };
 
 enum {
@@ -145,6 +153,35 @@ typedef struct {
 } KnownNet;
 
 typedef struct {
+    int present;
+    int capacity;
+    char status[32];
+    char health[32];
+    char technology[32];
+    int has_voltage;
+    long voltage_uv;
+    int has_current;
+    long current_ua;
+    int has_temp;
+    long temp_dc;
+    int has_charge_full;
+    long charge_full_uah;
+    int has_charge_now;
+    long charge_now_uah;
+    int has_energy_full;
+    long energy_full_uwh;
+    int has_energy_now;
+    long energy_now_uwh;
+    int has_charge_counter;
+    long charge_counter_uah;
+    int has_cycle_count;
+    long cycle_count;
+    char model[64];
+    char manufacturer[64];
+    char sysfs_name[64];
+} BatteryInfo;
+
+typedef struct {
     NET_STATE state;
     char ssid[128];
     char dev[64];
@@ -158,7 +195,7 @@ typedef struct {
     int speed;
 } NetDetails;
 
-extern ifont *f_title, *f_h1, *f_big, *f_body, *f_bold, *f_small, *f_tiny;
+extern ifont *f_title, *f_h1, *f_big, *f_body, *f_bold, *f_small, *f_tiny, *f_mono;
 extern int W, H, BASE, M, HH, FH, ROW_H, BACK_W, HB_W;
 extern int home_row_h, home_cols, home_rows, home_grid_top, home_gap, home_item_w, status_y, status_h;
 extern Rect r_hb, r_tab_apps, r_tab_procs;
@@ -167,6 +204,12 @@ extern Rect l_warm_bar, l_warm_presets[5], l_warm_adj[4], l_sys_btn;
 extern int light_supported, light_has_warm;
 extern Rect r_wifi_btn[6];
 extern int wifi_info_y, wifi_row_h;
+extern Rect r_bat_presets[7], r_bat_minus, r_bat_plus, r_bat_bar;
+extern int bat_content_top;
+extern int bat_limit_pct, bat_limit_hardware;
+extern Rect r_term_input, r_term_rerun, r_term_clear;
+extern int term_out_top, term_out_bottom;
+extern Content term_content;
 extern int screen;
 extern int scroll_px;
 extern int task_tab;
@@ -214,6 +257,27 @@ int restore_backup(const char *bdir, int *failed);
 void get_net_details(NetDetails *nd);
 void scan_known_nets(void);
 void build_known_nets(void);
+int battery_read_info(BatteryInfo *b);
+void battery_scan_limit(void);
+void battery_load_settings(void);
+int battery_set_limit(int pct, int *hardware_applied);
+void battery_apply_limit(void);
+void battery_start_monitor(void);
+void battery_timer_tick(void);
+void build_battery(void);
+void battery_layout(void);
+void battery_draw(void);
+void battery_handle_tap(int x, int y);
+const char *battery_status_label(const char *status);
+void terminal_init(void);
+void terminal_layout(void);
+void terminal_refresh(void);
+void terminal_handle_tap(int x, int y);
+void terminal_scroll_by(int dy);
+void terminal_draw(void);
+void terminal_enter(void);
+void scroll_by(int dy);
+void scroll_page(int dir);
 const char *net_state_label(NET_STATE s);
 int net_state_color(NET_STATE s);
 int fl_bright(void);

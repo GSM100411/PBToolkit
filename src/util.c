@@ -178,23 +178,37 @@ static int copy_recursive(const char *src, const char *dst)
     return -1;
 }
 
+#define WALK_STACK_MAX 256
+#define WALK_DIRS_MAX 256
+#define WALK_MAX_DEPTH 14
+#define WALK_MAX_ENTRIES 20000
+
+typedef struct {
+    char path[PATH_MAX];
+    int depth;
+} WalkItem;
+
+static WalkItem walk_stack[WALK_STACK_MAX];
+static char walk_dirs[WALK_DIRS_MAX][PATH_MAX];
+
+static int walk_push(int *top, const char *path, int depth)
+{
+    if (*top >= WALK_STACK_MAX || !path || !path[0]) return -1;
+    copy_str(walk_stack[*top].path, PATH_MAX, path);
+    walk_stack[*top].depth = depth;
+    (*top)++;
+    return 0;
+}
+
 int remove_recursive(const char *path)
 {
     struct stat st;
     if (lstat(path, &st) != 0) return errno == ENOENT ? 0 : -1;
     if (S_ISDIR(st.st_mode)) {
-        DIR *d = opendir(path);
-        if (d) {
-            struct dirent *e;
-            while ((e = readdir(d)) != NULL) {
-                if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-                char child[PATH_MAX];
-                snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
-                remove_recursive(child);
-            }
-            closedir(d);
-        }
-        return rmdir(path);
+        int errs = 0;
+        dir_delete_contents(path, &errs);
+        if (rmdir(path) != 0 && errno != ENOENT) return -1;
+        return 0;
     }
     return unlink(path);
 }
@@ -214,48 +228,96 @@ int move_path(const char *src, const char *dst)
 
 long long dir_size(const char *path)
 {
-    struct stat st;
-    if (lstat(path, &st) != 0) return 0;
-    if (S_ISDIR(st.st_mode)) {
-        DIR *d = opendir(path);
-        if (!d) return 0;
-        long long total = 0;
+    if (!path || !path[0] || strlen(path) >= PATH_MAX) return 0;
+    int top = 0;
+    long long total = 0;
+    int visited = 0;
+    walk_push(&top, path, 0);
+    while (top > 0) {
+        WalkItem it = walk_stack[--top];
+        if (++visited > WALK_MAX_ENTRIES) break;
+        struct stat st;
+        if (lstat(it.path, &st) != 0) continue;
+        if (!S_ISDIR(st.st_mode)) {
+            if (S_ISREG(st.st_mode)) total += (long long)st.st_size;
+            continue;
+        }
+        if (it.depth >= WALK_MAX_DEPTH) continue;
+        DIR *d = opendir(it.path);
+        if (!d) continue;
         struct dirent *e;
         while ((e = readdir(d)) != NULL) {
             if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
             char child[PATH_MAX];
-            snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
-            total += dir_size(child);
+            int n = snprintf(child, sizeof(child), "%s/%s", it.path, e->d_name);
+            if (n < 0 || n >= (int)sizeof(child)) continue;
+            walk_push(&top, child, it.depth + 1);
         }
         closedir(d);
-        return total;
     }
-    if (S_ISREG(st.st_mode)) return (long long)st.st_size;
-    return 0;
+    return total;
 }
 
 long long dir_delete_contents(const char *path, int *errs)
 {
-    DIR *d = opendir(path);
-    if (!d) return 0;
+    if (!path || !path[0] || strlen(path) >= PATH_MAX) {
+        if (errs) (*errs)++;
+        return 0;
+    }
+    int top = 0;
+    int nd = 0;
+    int visited = 0;
     long long total = 0;
-    struct dirent *e;
-    while ((e = readdir(d)) != NULL) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        char child[PATH_MAX];
-        snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
+    if (walk_push(&top, path, 0) != 0) {
+        if (errs) (*errs)++;
+        return 0;
+    }
+    while (top > 0) {
+        WalkItem it = walk_stack[--top];
+        if (++visited > WALK_MAX_ENTRIES) {
+            if (errs) (*errs)++;
+            continue;
+        }
         struct stat st;
-        if (lstat(child, &st) != 0) continue;
+        if (lstat(it.path, &st) != 0) {
+            if (errno != ENOENT && errs) (*errs)++;
+            continue;
+        }
         if (S_ISDIR(st.st_mode)) {
-            total += dir_delete_contents(child, errs);
-            if (rmdir(child) != 0 && errno != ENOENT) (*errs)++;
+            if (it.depth >= WALK_MAX_DEPTH) {
+                if (errs) (*errs)++;
+                continue;
+            }
+            if (it.depth > 0) {
+                if (nd < WALK_DIRS_MAX) copy_str(walk_dirs[nd++], PATH_MAX, it.path);
+                else if (errs) (*errs)++;
+            }
+            DIR *d = opendir(it.path);
+            if (!d) {
+                if (errs) (*errs)++;
+                continue;
+            }
+            struct dirent *e;
+            while ((e = readdir(d)) != NULL) {
+                if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+                char child[PATH_MAX];
+                int n = snprintf(child, sizeof(child), "%s/%s", it.path, e->d_name);
+                if (n < 0 || n >= (int)sizeof(child)) {
+                    if (errs) (*errs)++;
+                    continue;
+                }
+                if (walk_push(&top, child, it.depth + 1) != 0 && errs) (*errs)++;
+            }
+            closedir(d);
         } else {
             long long sz = S_ISREG(st.st_mode) ? (long long)st.st_size : 0;
-            if (unlink(child) == 0) total += sz;
-            else if (errno != ENOENT) (*errs)++;
+            if (unlink(it.path) == 0) total += sz;
+            else if (errno != ENOENT && errs) (*errs)++;
         }
     }
-    closedir(d);
+    for (int i = nd - 1; i >= 0; i--) {
+        if (rmdir(walk_dirs[i]) != 0 && errno != ENOENT && errs) (*errs)++;
+    }
     return total;
 }
 

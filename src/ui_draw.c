@@ -7,13 +7,15 @@ typedef struct {
     int color;
 } HomeDef;
 
-static const HomeDef home_defs[12] = {
+static const HomeDef home_defs[HOME_ITEMS] = {
     { ACT_TASKS,   "Tâches et processus", "Applications ouvertes, mémoire et signaux", C_NAVY },
-    { ACT_CACHE,   "Vider les caches", "Fichiers temporaires et caches applicatifs", C_TEAL },
+    { ACT_CACHE,   "Vider les caches", "Caches applicatifs et des lecteurs, sans données Legimi", C_TEAL },
     { ACT_RESET,   "Réinitialiser", "Réglages ciblés avec sauvegarde préalable", C_ORANGE },
     { ACT_LIGHT,   "Éclairage", "Luminosité et lumière chaude", C_ORANGE },
     { ACT_WIFI,    "Wi-Fi et réseau", "Connexion, adresse IP, DNS et signal", C_BLUE },
     { ACT_INFO,    "Informations système", "Appareil, mémoire, stockage et batterie", C_PURPLE },
+    { ACT_BATTERY, "Batterie", "Limite de charge, alerte et détails avancés", C_GREEN },
+    { ACT_TERM,    "Terminal", "Commandes shell simples avec le clavier tactile", C_NAVY2 },
     { ACT_SHOT,    "Capture d'écran", "Enregistre l'écran dans le dossier screens", C_GREEN },
     { ACT_REFRESH, "Rafraîchir l'écran", "Rafraîchissement complet de l'affichage", C_NAVY2 },
     { ACT_LOG,     "Journal", "Historique horodaté des actions", C_NAVY2 },
@@ -22,7 +24,7 @@ static const HomeDef home_defs[12] = {
     { ACT_ABOUT,   "À propos", "Fonctions, sauvegardes et précautions", C_PURPLE }
 };
 
-static const char *screen_titles[9] = {
+static const char *screen_titles[11] = {
     "Boîte à outils",
     "Tâches et processus",
     "Réinitialiser",
@@ -31,7 +33,9 @@ static const char *screen_titles[9] = {
     "Réseaux Wi-Fi connus",
     "Informations système",
     "Journal",
-    "À propos"
+    "À propos",
+    "Batterie",
+    "Terminal"
 };
 
 static int status_cache_valid = 0;
@@ -90,6 +94,8 @@ static void draw_footer(void)
     else if (screen == SCR_RESET) hint = "Glissez si nécessaire - chaque réinitialisation crée une sauvegarde";
     else if (screen == SCR_LIGHT) hint = "Touchez une barre ou un bouton pour régler l'éclairage";
     else if (screen == SCR_WIFI) hint = "Touchez les boutons pour agir sur la connexion";
+    else if (screen == SCR_BATTERY) hint = "Touchez un préréglage ou +/- pour régler la limite";
+    else if (screen == SCR_TERM) hint = "Touchez la barre de commande ou OK pour saisir une commande";
     else if (screen == SCR_NETS || screen == SCR_INFO || screen == SCR_LOG || screen == SCR_ABOUT) hint = "Glissez vers le haut pour lire la suite";
     char fitted[160];
     fit_text(fitted, sizeof(fitted), hint, W - 2 * M, f_small);
@@ -128,7 +134,7 @@ static void draw_status_cards(void)
 static void draw_home(void)
 {
     draw_status_cards();
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < HOME_ITEMS; i++) {
         int row = i / home_cols;
         int col = i % home_cols;
         Rect r;
@@ -467,6 +473,8 @@ void draw_screen(void)
         case SCR_RESET: draw_reset(); break;
         case SCR_LIGHT: draw_light(); break;
         case SCR_WIFI: draw_wifi(); break;
+        case SCR_BATTERY: battery_draw(); break;
+        case SCR_TERM: terminal_draw(); break;
         case SCR_NETS:
         case SCR_INFO:
         case SCR_LOG:

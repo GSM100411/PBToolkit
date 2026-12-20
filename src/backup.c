@@ -15,10 +15,24 @@ static int add_cache_dir(char dirs[][PATH_MAX], int *n, int max, const char *pat
 int collect_cache_dirs(char dirs[][PATH_MAX], int max)
 {
     int n = 0;
-    add_cache_dir(dirs, &n, max, SYSDIR "/cache");
-    add_cache_dir(dirs, &n, max, "/mnt/ext2/system/cache");
+    static const char *const safe_cache[] = {
+        "adobe", "fbreader", "coolreader", "djviewer", "djview",
+        "browser", "webkit", "thumbnails", "covers"
+    };
+    static const char *const cache_roots[] = {
+        SYSDIR "/cache",
+        "/mnt/ext2/system/cache"
+    };
+    for (size_t ri = 0; ri < sizeof(cache_roots) / sizeof(cache_roots[0]); ri++) {
+        for (size_t si = 0; si < sizeof(safe_cache) / sizeof(safe_cache[0]); si++) {
+            char c[PATH_MAX];
+            snprintf(c, sizeof(c), "%s/%s", cache_roots[ri], safe_cache[si]);
+            add_cache_dir(dirs, &n, max, c);
+        }
+    }
     const char *parents[] = {
         "/mnt/ext1/applications",
+        "/mnt/ext2/applications",
         SYSDIR
     };
     for (size_t pi = 0; pi < sizeof(parents) / sizeof(parents[0]); pi++) {
