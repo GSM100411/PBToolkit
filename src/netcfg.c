@@ -4,6 +4,7 @@ KnownNet known_nets[MAX_KNOWN_NETS];
 int known_count = 0;
 static char known_source[200];
 static char known_diag[240];
+static int known_secrets = 0;
 
 static void cfg_trim_left(char **ps)
 {
@@ -318,12 +319,133 @@ static int probe_secrets_from_config(const char *path)
     return found;
 }
 
+static void unquote_value(char *s)
+{
+    cfg_trim_left(&s);
+    cfg_trim_right(s);
+    if (s[0] != '"') return;
+    char *p = s + 1;
+    char *q = strrchr(p, '"');
+    if (q) *q = 0;
+    memmove(s, p, strlen(p) + 1);
+}
+
+static int merge_wpa_file(const char *path)
+{
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+    int in_net = 0;
+    int merged = 0;
+    char ssid[128], psk[256];
+    ssid[0] = psk[0] = 0;
+    char line[2048];
+    while (fgets(line, sizeof(line), fp)) {
+        char *p = line;
+        cfg_trim_left(&p);
+        cfg_trim_right(p);
+        if (!*p || *p == '#') continue;
+        if (!strncmp(p, "network={", 9)) {
+            in_net = 1;
+            ssid[0] = psk[0] = 0;
+            continue;
+        }
+        if (in_net && p[0] == '}') {
+            if (ssid[0] && psk[0]) {
+                for (int i = 0; i < known_count; i++) {
+                    KnownNet *net = &known_nets[i];
+                    const char *ns = net_field_value(net, "essid");
+                    if (!ns) ns = net_field_value(net, "ssid");
+                    if (!ns || strcasecmp(ns, ssid) != 0) continue;
+                    NetField *ex = net_find_field(net, "psk");
+                    if (ex && ex->value[0] && value_printable(ex->value)) continue;
+                    add_field(net, "psk", psk);
+                    merged++;
+                }
+            }
+            in_net = 0;
+            continue;
+        }
+        if (!in_net) continue;
+        char *eq = strchr(p, '=');
+        if (!eq) continue;
+        *eq = 0;
+        char *key = p;
+        char *val = eq + 1;
+        cfg_trim_right(key);
+        unquote_value(val);
+        if (!strcasecmp(key, "ssid")) copy_str(ssid, sizeof(ssid), val);
+        else if (!strcasecmp(key, "psk") && val[0]) {
+            int hex = (strlen(val) == 64);
+            for (const char *q = val; hex && *q; q++) {
+                if (!strchr("0123456789abcdefABCDEF", *q)) hex = 0;
+            }
+            if (hex) snprintf(psk, sizeof(psk), "(PSK haché) %s", val);
+            else copy_str(psk, sizeof(psk), val);
+        }
+    }
+    fclose(fp);
+    return merged;
+}
+
+static int try_secret_file(const char *path, const char *skip)
+{
+    if (!path || !path[0] || (skip && !strcmp(path, skip))) return 0;
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 1024 * 1024) return 0;
+    int m = merge_secret_fields(path);
+    int w = merge_wpa_file(path);
+    int pr = probe_secrets_from_config(path);
+    if (m + pr > 0) decode_config(path);
+    return m + w + pr;
+}
+
+static int try_secret_dir(const char *dir, const char *skip)
+{
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    int total = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        char p[PATH_MAX];
+        snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+        total += try_secret_file(p, skip);
+    }
+    closedir(d);
+    return total;
+}
+
+static int merge_secret_sources(const char *chosen)
+{
+    static const char *const candidates[] = {
+        NETWORKCONFIGFILE,
+        "/mnt/ext2/system/config/network.cfg",
+        NETWORKCONFIGFILE ".back",
+        CONFIGDIR "/wifi.cfg",
+        CONFIGDIR "/wpa_supplicant.conf",
+        SYSDIR "/wpa_supplicant.conf",
+        "/var/etc/wpa_supplicant.conf",
+        "/etc/wpa_supplicant.conf",
+        "/tmp/wpa_supplicant.conf",
+        "/mnt/ext1/wpa_supplicant.conf",
+        "/mnt/ext2/wpa_supplicant.conf"
+    };
+    int total = 0;
+    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
+        total += try_secret_file(candidates[i], chosen);
+    }
+    total += try_secret_dir(CONFIGDIR "/network", chosen);
+    total += try_secret_dir("/mnt/ext2/system/config/network", chosen);
+    return total;
+}
+
 void scan_known_nets(void)
 {
     memset(known_nets, 0, sizeof(known_nets));
     known_count = 0;
     known_source[0] = 0;
     known_diag[0] = 0;
+    known_secrets = 0;
     const char *path = NULL;
     mkdir_p(APP_DATA);
     int mgr = NetMgrStatus();
@@ -341,28 +463,13 @@ void scan_known_nets(void)
     if (path) {
         if (known_count > 1) qsort(known_nets, (size_t)known_count, sizeof(KnownNet), sort_known);
         decode_config(path);
-        if (strcmp(path, NETWORKCONFIGFILE) != 0 && strcmp(path, NETWORKCONFIGFILE ".back") != 0) {
-            static const char *const secret_sources[] = {
-                NETWORKCONFIGFILE,
-                "/mnt/ext2/system/config/network.cfg",
-                NETWORKCONFIGFILE ".back"
-            };
-            for (size_t si = 0; si < sizeof(secret_sources) / sizeof(secret_sources[0]); si++) {
-                const char *src = secret_sources[si];
-                if (!strcmp(src, path)) continue;
-                int m = merge_secret_fields(src);
-                int pr = probe_secrets_from_config(src);
-                if (m + pr > 0) {
-                    merged_secrets += m + pr;
-                    decode_config(src);
-                }
-            }
-        }
+        merged_secrets = merge_secret_sources(path);
         snprintf(known_diag, sizeof(known_diag), "Source : %s | GetNetList=%d | gestionnaire=%d | secrets=%d", path, rc, mgr, merged_secrets);
     } else {
         snprintf(known_diag, sizeof(known_diag), "GetNetList=%d, gestionnaire=%d, %s %s", rc, mgr,
                  NETWORKCONFIGFILE, path_exists(NETWORKCONFIGFILE) ? "présent mais sans profil wifi.N.* lisible" : "absent");
     }
+    known_secrets = merged_secrets;
     unlink(KNOWN_NETS_EXPORT);
     log_line("Réseaux connus : %d trouvé(s). %s", known_count, known_diag);
 }
@@ -417,6 +524,10 @@ void build_known_nets(void)
     content_add(&content, "RÉSEAUX WI-FI CONNUS", 1);
     if (known_source[0]) content_line(&content, "Source : %s", known_source);
     else content_line(&content, "Configuration : %s", NETWORKCONFIGFILE);
+    if (known_count > 0) {
+        if (known_secrets > 0) content_line(&content, "Secrets récupérés hors export : %d.", known_secrets);
+        else content_add(&content, "Aucun secret supplémentaire récupéré : le gestionnaire réseau n'exporte pas les clés et network.cfg n'est pas lisible.", 0);
+    }
     content_add(&content, "Les mots de passe disponibles sont déchiffrés uniquement pour cet appareil. Ne partagez pas cet écran.", 0);
     if (known_count == 0) {
         content_add(&content, "\nAucun réseau Wi-Fi connu n'a été trouvé.", 0);

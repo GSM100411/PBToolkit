@@ -79,8 +79,14 @@ static void draw_header(void)
     if (screen != SCR_HOME) {
         draw_button(&r_hb, "< Retour", C_NAVY2, C_INK, f_bold);
     }
+    r_menu_btn.x = W - M - HB_W;
+    r_menu_btn.y = r_hb.y;
+    r_menu_btn.w = HB_W;
+    r_menu_btn.h = bh;
+    draw_button(&r_menu_btn, "Panneau", C_CARD2, C_INK, f_small);
     int tx = (screen == SCR_HOME) ? M : (M + BACK_W + M);
-    int tw = W - tx - M;
+    int tw = r_menu_btn.x - M - tx;
+    if (tw < BASE * 4) tw = BASE * 4;
     char title[128];
     fit_text(title, sizeof(title), screen_titles[screen], tw, f_h1);
     SetFont(f_h1, C_INK);

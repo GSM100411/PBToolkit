@@ -39,6 +39,34 @@ static const char *files_base(const char *path)
     return s ? s + 1 : path;
 }
 
+static int files_count_children(const char *path)
+{
+    DIR *d = opendir(path);
+    if (!d) return -1;
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        n++;
+    }
+    closedir(d);
+    return n;
+}
+
+static int files_hidden_count(void)
+{
+    DIR *d = opendir(cwd);
+    if (!d) return 0;
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (e->d_name[0] == '.') n++;
+    }
+    closedir(d);
+    return n;
+}
+
 static void files_mode(mode_t mode, char out[11])
 {
     out[0] = S_ISDIR(mode) ? 'd' : (S_ISLNK(mode) ? 'l' : (S_ISREG(mode) ? '-' : '?'));
@@ -152,8 +180,12 @@ void files_draw(void)
         SetFont(f_body, C_MUTED);
         DrawTextRect(M, top + BASE, W - 2 * M, BASE * 6, files_error, ALIGN_LEFT | VALIGN_TOP);
     } else if (entry_count == 0) {
+        int hidden = files_hidden_count();
+        char empty[300];
+        if (hidden > 0) snprintf(empty, sizeof(empty), "Aucun élément visible. %d élément(s) caché(s) : activez « Cachés » pour les afficher.", hidden);
+        else copy_str(empty, sizeof(empty), "Dossier vide.");
         SetFont(f_body, C_MUTED);
-        DrawTextRect(M, top + BASE, W - 2 * M, BASE * 4, "Dossier vide.", ALIGN_LEFT | VALIGN_TOP);
+        DrawTextRect(M, top + BASE, W - 2 * M, BASE * 6, empty, ALIGN_LEFT | VALIGN_TOP);
     }
     for (int i = 0; i < entry_count; i++) {
         FileEntry *f = &entries[i];
@@ -297,16 +329,30 @@ static void files_show_info(const char *path)
     }
     char mode[11], size[64], date[64], acc[64];
     files_mode(ls.st_mode, mode);
-    fmt_bytes((long long)st.st_size, size, sizeof(size));
+    if (S_ISDIR(st.st_mode)) {
+        ShowHourglass();
+        long long ds = dir_size(path);
+        HideHourglass();
+        fmt_bytes(ds, size, sizeof(size));
+    } else {
+        fmt_bytes((long long)st.st_size, size, sizeof(size));
+    }
     struct tm tm;
     localtime_r(&st.st_mtime, &tm);
     strftime(date, sizeof(date), "%d/%m/%Y %H:%M", &tm);
     localtime_r(&st.st_atime, &tm);
     strftime(acc, sizeof(acc), "%d/%m/%Y %H:%M", &tm);
+    char type[128];
+    if (S_ISDIR(st.st_mode)) {
+        int children = files_count_children(path);
+        if (children >= 0) snprintf(type, sizeof(type), "dossier (%d élément(s) immédiat(s))", children);
+        else copy_str(type, sizeof(type), "dossier");
+    } else {
+        copy_str(type, sizeof(type), S_ISREG(st.st_mode) ? "fichier" : "autre");
+    }
     char msg[1400];
     snprintf(msg, sizeof(msg), "Nom : %s\nChemin : %s\nType : %s\nTaille : %s\nDroits : %s\nPropriétaire : uid %d, gid %d\nModifié : %s\nConsulté : %s",
-             files_base(path), path, S_ISDIR(st.st_mode) ? "dossier" : (S_ISREG(st.st_mode) ? "fichier" : "autre"),
-             size, mode, (int)st.st_uid, (int)st.st_gid, date, acc);
+             files_base(path), path, type, size, mode, (int)st.st_uid, (int)st.st_gid, date, acc);
     if (S_ISLNK(ls.st_mode)) {
         char target[PATH_MAX];
         ssize_t n = readlink(path, target, sizeof(target) - 1);
@@ -342,7 +388,9 @@ static void files_paste_action(void)
         if (!confirm_dialog("Coller", q, "Remplacer")) return;
         remove_recursive(dst);
     }
+    ShowHourglass();
     int rc = clipboard_move ? move_path(clipboard, dst) : copy_path(clipboard, dst);
+    HideHourglass();
     if (rc == 0) {
         if (clipboard_move) clipboard[0] = 0;
         files_load();
@@ -363,52 +411,62 @@ static void files_open_item(const char *path, int is_dir)
     go_screen(SCR_FILE_VIEW);
 }
 
+enum {
+    FA_OPEN = 1,
+    FA_RENAME,
+    FA_COPY,
+    FA_MOVE,
+    FA_DELETE,
+    FA_INFO
+};
+
+static imenu files_action_menu[] = {
+    { ITEM_ACTIVE, FA_OPEN,   "Ouvrir / aperçu", NULL },
+    { ITEM_ACTIVE, FA_RENAME, "Renommer",        NULL },
+    { ITEM_ACTIVE, FA_COPY,   "Copier",          NULL },
+    { ITEM_ACTIVE, FA_MOVE,   "Déplacer",        NULL },
+    { ITEM_ACTIVE, FA_DELETE, "Supprimer",       NULL },
+    { ITEM_ACTIVE, FA_INFO,   "Informations",    NULL },
+    { 0, 0, NULL, NULL }
+};
+
+static char files_action_path[PATH_MAX];
+static int files_action_is_dir = 0;
+
+static void files_action_handler(int index)
+{
+    if (index < 0) return;
+    if (index == FA_OPEN) {
+        files_open_item(files_action_path, files_action_is_dir);
+    } else if (index == FA_RENAME) {
+        files_prompt_rename(files_action_path);
+    } else if (index == FA_COPY || index == FA_MOVE) {
+        copy_str(clipboard, sizeof(clipboard), files_action_path);
+        clipboard_move = (index == FA_MOVE);
+        Message(ICON_INFORMATION, index == FA_COPY ? "Copier" : "Déplacer",
+                index == FA_COPY ? "Élément copié dans le presse-papiers." : "Élément prêt à être déplacé.", 1400);
+    } else if (index == FA_DELETE) {
+        char q[700];
+        snprintf(q, sizeof(q), "Supprimer définitivement :\n\n%s\n\nCette action est irréversible.", files_action_path);
+        if (confirm_dialog("Supprimer", q, "Supprimer")) {
+            ShowHourglass();
+            int rc = remove_recursive(files_action_path);
+            HideHourglass();
+            if (rc == 0) refresh_current();
+            else Message(ICON_ERROR, "Supprimer", "Suppression impossible.", 1800);
+        }
+    } else if (index == FA_INFO) {
+        files_show_info(files_action_path);
+    }
+}
+
 static void files_item_menu(int idx)
 {
     if (idx < 0 || idx >= entry_count) return;
     FileEntry *f = &entries[idx];
-    char path[PATH_MAX];
-    files_join(cwd, f->name, path, sizeof(path));
-    char title[FILE_NAME_MAX + 8];
-    snprintf(title, sizeof(title), "%s%s", f->name, f->is_dir ? "/" : "");
-    char msg[800];
-    char size[64], date[64];
-    fmt_bytes(f->size, size, sizeof(size));
-    struct tm tm;
-    localtime_r(&f->mtime, &tm);
-    strftime(date, sizeof(date), "%d/%m/%Y %H:%M", &tm);
-    snprintf(msg, sizeof(msg), "%s\n%s - %s\n\nChemin :\n%s", f->is_dir ? "Dossier" : (f->is_link ? "Lien" : "Fichier"), size, date, path);
-    int r = DialogSynchro(ICON_QUESTION, title, msg, "Ouvrir", "Renommer", "Plus...");
-    if (r == 1) files_open_item(path, f->is_dir);
-    else if (r == 2) files_prompt_rename(path);
-    else if (r == 3) {
-        int r2 = DialogSynchro(ICON_QUESTION, title, "Que faire de cet élément ?", "Copier", "Déplacer", "Autres...");
-        if (r2 == 1) {
-            copy_str(clipboard, sizeof(clipboard), path);
-            clipboard_move = 0;
-            Message(ICON_INFORMATION, "Copier", "Élément copié dans le presse-papiers.", 1400);
-        } else if (r2 == 2) {
-            copy_str(clipboard, sizeof(clipboard), path);
-            clipboard_move = 1;
-            Message(ICON_INFORMATION, "Déplacer", "Élément prêt à être déplacé.", 1400);
-        } else if (r2 == 3) {
-            int r3 = DialogSynchro(ICON_QUESTION, title, "Autres actions :", "Supprimer", "Infos", "Annuler");
-            if (r3 == 1) {
-                char q[700];
-                snprintf(q, sizeof(q), "Supprimer définitivement :\n\n%s\n\nCette action est irréversible.", path);
-                if (confirm_dialog("Supprimer", q, "Supprimer")) {
-                    if (remove_recursive(path) == 0) {
-                        files_load();
-                        refresh_current();
-                    } else {
-                        Message(ICON_ERROR, "Supprimer", "Suppression impossible.", 1800);
-                    }
-                }
-            } else if (r3 == 2) {
-                files_show_info(path);
-            }
-        }
-    }
+    files_join(cwd, f->name, files_action_path, sizeof(files_action_path));
+    files_action_is_dir = f->is_dir;
+    OpenMenu(files_action_menu, 0, -1, -1, files_action_handler);
 }
 
 void files_handle_tap(int x, int y)

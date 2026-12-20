@@ -3,7 +3,7 @@
 ifont *f_title, *f_h1, *f_big, *f_body, *f_bold, *f_small, *f_tiny, *f_mono;
 int W, H, BASE, M, HH, FH, ROW_H, BACK_W, HB_W;
 int home_row_h, home_cols, home_rows, home_grid_top, home_gap, home_item_w, status_y, status_h;
-Rect r_hb, r_tab_apps, r_tab_procs;
+Rect r_hb, r_menu_btn, r_tab_apps, r_tab_procs;
 Rect l_bright_bar, l_bright_presets[5], l_bright_adj[4], l_toggle;
 Rect l_warm_bar, l_warm_presets[5], l_warm_adj[4], l_sys_btn;
 int light_supported = 0, light_has_warm = 0;

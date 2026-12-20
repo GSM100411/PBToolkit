@@ -483,6 +483,14 @@ static void handle_wifi_tap(int x, int y)
 
 static int home_defs_act(int i);
 
+static void open_control_panel(void)
+{
+    control_panel cp;
+    memset(&cp, 0, sizeof(cp));
+    log_line("Ouverture du panneau de contrôle système");
+    OpenControlPanel(&cp);
+}
+
 static void go_back(void)
 {
     if (screen == SCR_FILE_VIEW) {
@@ -523,6 +531,7 @@ static int home_defs_act(int i)
 void handle_tap(int x, int y)
 {
     if (x < 0 || x > W || y < 0 || y > H) return;
+    if (rect_hit(&r_menu_btn, x, y)) { open_control_panel(); return; }
     if (screen != SCR_HOME && rect_hit(&r_hb, x, y)) { go_back(); return; }
     switch (screen) {
         case SCR_HOME:
@@ -640,19 +649,20 @@ static int main_handler(int type, int par1, int par2)
             break;
         case EVT_POINTERUP:
             if (dragging) {
-                int dy = drag_last_y - drag_down_y;
+                int end_y = par2 > drag_last_y ? par2 : drag_last_y;
+                int dy = end_y - drag_down_y;
                 dragging = 0;
-                if (drag_down_y <= HH && dy > BASE * 3) {
-                    control_panel cp;
-                    memset(&cp, 0, sizeof(cp));
-                    log_line("Ouverture du panneau de contrôle système");
-                    OpenControlPanel(&cp);
+                if (drag_down_y <= H / 4 && dy > BASE * 4) {
+                    open_control_panel();
                     return 1;
                 }
                 scroll_by(-dy);
             } else {
                 handle_tap(par1, par2);
             }
+            break;
+        case EVT_POINTERCANCEL:
+            dragging = 0;
             break;
         case EVT_KEYPRESS:
             return handle_key(par1);
